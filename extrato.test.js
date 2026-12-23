@@ -28,6 +28,11 @@ test('anotado à mão e depois no extrato é a mesma compra', () => {
   assert.equal(planeja({ linhas, guardados: [g] }).novos.length, 0);
   assert.equal(planeja({ linhas, guardados: [{ ...g, o: 'x' }] }).novos.length, 1, 'duas linhas de extrato em dias diferentes são duas compras');
 });
+test('transferência para a própria pessoa fica de fora', () => {
+  const ls = ex.ler('Data;Descrição;Valor\n05/11/2026;Ana Maria De Souza;-50,00\n05/11/2026;Ana Maria;9,00\n05/11/2026;Ana;-1,00\n05/11/2026;Jose De Souza;-2,00');
+  assert.deepEqual(ex.minhas(ls, 'Ana Maria de Souza').map(l => l.k), ['i', 'i', '', '']);
+  assert.deepEqual(ex.minhas(ls, '').map(l => l.k), ['', '', '', '']);
+});
 test('conta fixa paga substitui a prevista', () => {
   const [n] = planeja({ linhas: ex.ler('Data;Descrição;Valor\n12/11/2026;NETFLIX.COM;-44,90'), fixos: [{ id: 'q1', d: 'Netflix', v: 3990, t: 'g', c: 'Assinaturas', dia: 10, ini: '2026-01' }] }).novos;
   assert.deepEqual([n.id, n.fx, n.v, n.dt], ['fx-q1', 'q1', 4490, '2026-11-12']);

@@ -64,6 +64,12 @@ const extrato = (() => {
 
   const parecido = (a, b) => { a = chave(a); b = chave(b); return Math.min(a.length, b.length) >= 4 && (a.includes(b) || b.includes(a)); };
 
+  /** Transferência entre contas da própria pessoa não é gasto nem entrada. */
+  function minhas(linhas, eu) {
+    const n = chave(eu || '');
+    return n.length < 8 ? linhas : linhas.map(l => { const d = chave(l.d); return d.length >= 8 && (d.includes(n) || n.startsWith(d)) ? { ...l, k: 'i' } : l; });
+  }
+
   /** Cada lançamento já guardado anula no máximo uma linha, então duas compras iguais no mesmo dia continuam sendo duas. */
   function planeja({ linhas, guardados, fixos, vistos, vale, raiz, categoria, regras }) {
     const conta = {}, livres = guardados.map(x => ({ x, usado: false })), chaves = [], temFx = new Set(guardados.filter(x => String(x.id).startsWith('fx-')).map(x => x.dt.slice(0, 7) + x.id));
@@ -100,5 +106,5 @@ const extrato = (() => {
     }
     return out.sort((a, b) => b.v - a.v);
   }
-  return { texto, ler, planeja, recorrentes };
+  return { texto, ler, minhas, planeja, recorrentes };
 })();
