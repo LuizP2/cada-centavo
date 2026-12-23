@@ -64,6 +64,10 @@ const extrato = (() => {
   }
   const ler = s => /<STMTTRN>/i.test(s) ? ofx(s) : csv(s);
 
+  // O banco escreve o mesmo lugar de vários jeitos. Com um nome só, os gastos se somam.
+  const APELIDOS = [[/\buber/i, 'Uber'], [/^(?:dl ?\*? ?)?99 ?(?:app|ride|tecnologia|pop)/i, '99'], [/ifood club/i, 'iFood Club'], [/anthropic|claude/i, 'Claude'], [/crunchyro/i, 'Crunchyroll'], [/capcut/i, 'CapCut'], [/google.*(?:one|g1)/i, 'Google One']];
+  const apelido = d => (APELIDOS.find(([r]) => r.test(d)) || [0, d.replace(/\s*(?:rio de janeir|o de janeir|de janeir|janeir)\s*bra$/i, '').trim() || d])[1];
+
   const parecido = (a, b) => { a = chave(a); b = chave(b); return Math.min(a.length, b.length) >= 4 && (a.includes(b) || b.includes(a)); };
 
   const mesmaPessoa = (d, n) => { d = chave(d); n = chave(n || ''); return n.length >= 8 && d.length >= 8 && (d.includes(n) || n.startsWith(d)); };
@@ -99,7 +103,7 @@ const extrato = (() => {
       const par = fixos.filter(f => livre(f) && parecido(f.d, l.d)).sort((a, b) => a.v - b.v);
       if (par.length === 2 && Math.abs(par[0].v + par[1].v - l.v) <= l.v * .1) return [fixa(par[0], par[0].v), fixa(par[1], l.v - par[0].v)];
       const f = fixos.find(f => livre(f) && (parecido(f.d, l.d) && l.v >= f.v / 2 && l.v <= f.v * 2 || l.v === f.v && Math.abs(dia - f.dia) <= 5));
-      return [f ? fixa(f, l.v) : { d: l.d, v: l.v, t: l.t, c: categoria(l.d, l.t, regras)[0], dt: l.dt, o: 'x' }];
+      return [f ? fixa(f, l.v) : { d: apelido(l.d), v: l.v, t: l.t, c: categoria(l.d, l.t, regras)[0], dt: l.dt, o: 'x' }];
     });
     return { novos, chaves, repetidos: todas.filter(i => !i.novo).length };
   }
@@ -121,5 +125,5 @@ const extrato = (() => {
     }
     return out.sort((a, b) => b.v - a.v);
   }
-  return { texto, ler, minhas, comFatura, planeja, recorrentes };
+  return { texto, ler, minhas, comFatura, planeja, recorrentes, apelido };
 })();

@@ -46,6 +46,9 @@ test('duas contas fixas do mesmo lugar, pagas separadas ou juntas', () => {
   assert.deepEqual(p([262000]).novos.map(x => [x.fx, x.v]), [['a', 70000], ['b', 192000]]);
   assert.equal(p([262000]).repetidos, 0);
 });
+test('o mesmo lugar recebe um nome só', () => {
+  assert.deepEqual(['Uber Uber *trip Help.usp', 'DL*UberRides', '99APP *99App', 'DL*99 RIDE', 'Posto Azul Rio De Janeirbra', 'Padaria 99'].map(ex.apelido), ['Uber', 'Uber', '99', '99', 'Posto Azul', 'Padaria 99']);
+});
 test('contando a fatura, o Pix no crédito não conta duas vezes', () => {
   const l = (t, v, d, k) => ({ dt: '2026-11-12', t, v, d, k });
   assert.deepEqual(ex.comFatura([l('e', 500, 'Pix No Crédito', 'i'), l('g', 500, 'Loja', ''), l('g', 500, 'Padaria', ''), l('g', 9000, 'Pagamento Fatura', 'f')]).map(x => x.d), ['Padaria', 'Pagamento Fatura']);
