@@ -19,10 +19,17 @@ function doPost(e) {
   trava.waitLock(20000);
   try {
     const id = props.getProperty('ARQUIVO'), rev = Number(props.getProperty('REV'));
-    if (typeof p.texto !== 'string') return sai({ rev, texto: DriveApp.getFileById(id).getBlob().getDataAsString('UTF-8') });
+    if (typeof p.texto !== 'string') return sai({ rev, texto: rev ? leTexto(id) : '' });
     if (p.rev !== rev) return sai({ conflito: true });
-    Drive.Files.update({}, id, Utilities.newBlob(p.texto, 'text/plain'));
+    Drive.Files.update({}, id, Utilities.newBlob(p.texto.replace(/[^\x00-\x7f]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0')), 'text/plain'));
     props.setProperty('REV', String(rev + 1));
     return sai({ rev: rev + 1 });
   } finally { trava.releaseLock(); }
+}
+
+// DriveApp exigiria acesso ao Drive inteiro; este serviço funciona só com o arquivo criado aqui.
+// Ele já devolve o JSON interpretado e erra acentos, por isso a gravação usa só ASCII.
+function leTexto(id) {
+  const r = Drive.Files.get(id, { alt: 'media' });
+  return r ? (typeof r === 'string' ? r : JSON.stringify(r)) : '';
 }
