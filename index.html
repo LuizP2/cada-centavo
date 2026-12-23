@@ -69,7 +69,7 @@ main{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:44px}
 </main>
 <section class="w" id="fixas"><div class="hd"><h2>Contas fixas e parcelas</h2><button class="lk" id="novo">Adicionar</button></div><p id="fxt" class="dim"></p><div id="fxl"></div></section>
 <section class="w" id="ano"><div class="hd"><h2 id="anot"></h2><button class="lk" id="csv" hidden>Baixar CSV</button></div><p class="dim">Barra de cima: o que entrou. Barra de baixo: o que gastou. À direita, a sobra. Meses futuros mostram só o que já está programado.</p><div id="meses"></div>
-<div class="hd" style="margin-top:32px;flex-wrap:wrap"><p class="dim" style="flex:1 1 260px">Seus dados ficam só neste aparelho. Faça um backup de vez em quando.</p><span><button class="lk" id="bk">Fazer backup</button><button class="lk" id="rst">Restaurar</button></span></div><p class="est" id="bkm" role="status"></p><input type="file" id="arq" accept=".json,application/json" hidden></section>
+<div class="hd" style="margin-top:32px;flex-wrap:wrap"><p class="dim" style="flex:1 1 260px">Seus dados ficam só neste aparelho. Faça um backup de vez em quando.</p><span><button class="lk" id="bk">Fazer backup</button><button class="lk" id="rst">Restaurar</button></span></div><p class="est" id="bkm" role="status"></p><input type="file" id="arq" accept=".json,.txt,application/json,text/plain" hidden></section>
 <style>
 dialog{border:0;border-radius:14px;background:var(--bg);color:var(--ink);width:min(440px,calc(100vw - 24px));padding:20px;max-height:88vh;overflow:auto}
 .duo{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}[hidden]{display:none!important}

@@ -48,10 +48,16 @@ const armazem = (() => {
     }
     gravar(b.dados);
   }
-  const backup = () => salvarArquivo({
-    filename: 'cada-centavo-backup-' + new Date().toLocaleDateString('sv') + '.json',
-    data: new Blob([JSON.stringify({ app: 'cada-centavo', versao: 1, dados: ler() })], { type: 'application/json' })
-  });
+  // No celular abre o menu Compartilhar (Google Drive etc.). O Chrome não compartilha .json, por isso .txt.
+  async function backup() {
+    const nome = 'cada-centavo-backup-' + new Date().toLocaleDateString('sv');
+    const texto = JSON.stringify({ app: 'cada-centavo', versao: 1, dados: ler() });
+    const files = [new File([texto], nome + '.txt', { type: 'text/plain' })];
+    if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files })) {
+      try { return await navigator.share({ files }); } catch (e) { if (e.name === 'AbortError') return; }
+    }
+    return salvarArquivo({ filename: nome + '.json', data: new Blob([texto], { type: 'application/json' }) });
+  }
   addEventListener('storage', e => { if (e.key === CHAVE) avisar(); });
 
   return {
