@@ -81,7 +81,7 @@ dialog::backdrop{background:#0009}dialog label{display:block;font-weight:600;mar
 </style>
 <dialog id="de" aria-labelledby="det"><h2 id="det">Editar lançamento</h2><form id="fe">
 <label>Descrição<input id="e-d"></label><label>Valor (R$)<input id="e-v" inputmode="decimal"></label>
-<label>Tipo<select id="e-t"><option value="g">Gasto</option><option value="e">Entrada</option><option value="s">Guardado</option></select></label>
+<label>Tipo<select id="e-t"><option value="g">Gasto</option><option value="e">Entrada</option><option value="s">Guardado</option><option value="r">Tirado da caixinha</option></select></label>
 <label>Categoria<select id="e-c"></select></label><label>Data<input id="e-dt" type="date" required></label><label id="e-rl">Repete<select id="e-r"><option value="n">Não repete</option><option value="m">Todo mês</option><option value="p">Parcelado</option></select></label>
 <div id="e-par" class="duo"><label>Parcela deste mês<input id="e-p" inputmode="numeric"></label><label>Total de parcelas<input id="e-n" inputmode="numeric"></label></div>
 <label id="e-al">Aplicar a mudança<select id="e-a"><option value="t">Deste mês em diante</option><option value="u">Só neste mês</option></select></label><p class="est" id="e-er" role="alert"></p>
@@ -192,11 +192,11 @@ function interpreta(txt,regras,hoje=new Date()){
     if(!ped.length)ped=[[s,ms[0]]];
     for(const[q,m]of ped){
       const v=cents(m[2])*(m[3]?1000:1);if(!(v>0)&&!tk)continue;
-      const n=norm(q);let t=/\b(recebi|recebo|ganho|ganhei|entrou|caiu|vendi|me pag(ou|aram)|me deu)\b/.test(n)?'e':/\b(guardei|guardo|invisto|investi|separei|juntei|aportei)\b/.test(n)?'s':/\b(gastei|paguei|pago|comprei)\b/.test(n)?'g':null;
-      const desc=ptrim(q.replace(m[0],' ').replace(/[,;.]+(?=\s|$)/g,' ').trim().split(/\s+/).filter(Boolean));
+      const n=norm(q),tira=/\b(tirei|retirei|resgatei|saquei|peguei)\b/.test(n)&&/\b(caixinha|poupanca|reserva|cofrinho)\b/.test(n);let t=tira?'s':/\b(recebi|recebo|ganho|ganhei|entrou|caiu|vendi|me pag(ou|aram)|me deu)\b/.test(n)?'e':/\b(guardei|guardo|invisto|investi|separei|juntei|aportei)\b/.test(n)?'s':/\b(gastei|paguei|pago|comprei)\b/.test(n)?'g':null;
+      const desc=tira?'tirado da caixinha':ptrim(q.replace(m[0],' ').replace(/[,;.]+(?=\s|$)/g,' ').trim().split(/\s+/).filter(Boolean));
       if(ass)t='g';
       const c=ass&&!regras?.[norm(desc)]?CATS.find(c=>c[0]==='Assinaturas'):categoria(fx&&norm(desc)==='agua'&&!regras?.agua?'conta de agua':desc,t,regras);t=t||c[1];
-      out.push({d:desc?desc[0].toUpperCase()+desc.slice(1):c[0],v,t,c:c[0],dt:iso(data),...(fx?{fx:{...fx}}:{})});
+      out.push({d:desc?desc[0].toUpperCase()+desc.slice(1):c[0],v,t,c:c[0],dt:iso(data),...(tira?{v:-v}:{}),...(fx&&!tira?{fx:{...fx}}:{})});
       const o=out[out.length-1];if(fx?.tot&&v){o.v=Math.floor(v/fx.n);o.fx.a=v-o.v*fx.n}
     }
   }
@@ -232,14 +232,14 @@ function desenha(){
   $('sl').textContent=sobra<0?'Faltou no mês':'Sobrou no mês';$('sob').textContent=R(Math.abs(sobra));
   $('ent').textContent=R(r.e);$('gas').textContent=R(r.g);$('gua').textContent=R(r.s);
   const por={};for(const x of itens)if(x.t==='g')por[x.c]=(por[x.c]||0)+x.v;
-  const ord=Object.entries(por).sort((a,b)=>b[1]-a[1]),base=Math.max(r.e,r.g+r.s);
-  const pe=[...ord.map(([n,v])=>[n,v,cor(n)]),...(r.s?[['Guardado',r.s,'#1d5c38']]:[])],seg=(n,v,b)=>{const w=v/base*100;return`<div class="${b?'':'so'}" title="${esc(n)}: ${R(v)}" style="flex:0 0 ${w}%;${b?'background:'+b:''}${w<13?';padding:0':''}">${w<13?'':esc(n)+'<br>'+Math.round(w)+'%'}</div>`};
+  const ord=Object.entries(por).sort((a,b)=>b[1]-a[1]),base=Math.max(r.e+Math.max(-r.s,0),r.g+Math.max(r.s,0));
+  const pe=[...ord.map(([n,v])=>[n,v,cor(n)]),...(r.s>0?[['Guardado',r.s,'#1d5c38']]:[])],seg=(n,v,b)=>{const w=v/base*100;return`<div class="${b?'':'so'}" title="${esc(n)}: ${R(v)}" style="flex:0 0 ${w}%;${b?'background:'+b:''}${w<13?';padding:0':''}">${w<13?'':esc(n)+'<br>'+Math.round(w)+'%'}</div>`};
   $('faixa').innerHTML=base?pe.map(p=>seg(...p)).join('')+(sobra>0?seg('Sobra',sobra):''):`<div class="vz">${carregou?'Nada neste mês ainda. Comece anotando o que entrou: “recebi 1500 de salário”.':'Carregando…'}</div>`;
   let dica='';
-  if(atual&&r.e){const rest=new Date(y,m,0).getDate()-hoje.getDate()+1,livre=r.e-r.g-Math.max(r.s,cfg.meta||0);dica=livre>0?`Dá para gastar até ${R(Math.floor(livre/rest))} por dia até o fim do mês${cfg.meta?' e ainda bater a meta':''}.`:cfg.meta&&sobra>=0?'Para bater a meta de guardar, não sobra mais nada para gastar neste mês.':'Você já usou tudo o que entrou neste mês.'}
+  if(atual&&r.e){const rest=new Date(y,m,0).getDate()-hoje.getDate()+1,livre=r.e-r.g-(r.s<0?r.s+(cfg.meta||0):Math.max(r.s,cfg.meta||0));dica=livre>0?`Dá para gastar até ${R(Math.floor(livre/rest))} por dia até o fim do mês${cfg.meta?' e ainda bater a meta':''}.`:cfg.meta&&sobra>=0?'Para bater a meta de guardar, não sobra mais nada para gastar neste mês.':'Você já usou tudo o que entrou neste mês.'}
   $('dia').textContent=dica;
   let h='';
-  if(cfg.meta)h+=`<div class="ct"><p><span>Meta de guardar</span><span class="num">${R(r.s)}</span></p><div class="bar"><i style="width:${Math.min(100,r.s/cfg.meta*100)}%;background:light-dark(#1d5c38,#58b583)"></i></div><span class="dim">${r.s>=cfg.meta?'Meta batida':'Faltam '+R(cfg.meta-r.s)+' de '+R(cfg.meta)}</span></div>`;
+  if(cfg.meta)h+=`<div class="ct"><p><span>Meta de guardar</span><span class="num">${R(r.s)}</span></p><div class="bar"><i style="width:${Math.max(0,Math.min(100,r.s/cfg.meta*100))}%;background:light-dark(#1d5c38,#58b583)"></i></div><span class="dim">${r.s>=cfg.meta?'Meta batida':'Faltam '+R(cfg.meta-r.s)+' de '+R(cfg.meta)}</span></div>`;
   const nomes=[...new Set([...ord.map(o=>o[0]),...CATS.filter(c=>c[1]==='g'&&cfg.lim?.[c[0]]).map(c=>c[0])])];
   h+=nomes.map(n=>{const v=por[n]||0,l=cfg.lim?.[n]||0;return`<div class="ct"><p><span>${esc(n)}</span><span class="num">${R(v)}</span></p><div class="bar"><i style="width:${Math.min(100,v/(l||r.g||1)*100)}%;background:${cor(n)}"></i></div>${l?v>l?`<span class="est">Passou ${R(v-l)} do limite de ${R(l)}</span>`:`<span class="dim">Restam ${R(l-v)} de ${R(l)}</span>`:`<span class="dim">${Math.round(v/r.g*100)}% dos gastos</span>`}</div>`}).join('');
   $('cats').innerHTML=h||'<p class="dim">As categorias aparecem aqui conforme você anota os gastos.</p>';
@@ -287,7 +287,7 @@ const depois=m=>{if(m!==ym)puxa(m).then(desenhaAno)};
 const quando=d=>d===iso(new Date())?'hoje':d.split('-').reverse().slice(0,2).join('/');
 function previa(){
   const l=interpreta($('msg').value,cfg.regras);
-  $('prev').innerHTML=l.map(x=>`<li>${x.v?R(x.v):'Falta o valor:'} ${esc(x.d)} <span>${x.t==='e'?'entrada, ':x.t==='s'?'guardado, ':''}${esc(x.c)}, ${x.fx?.falta?'falta dizer as parcelas':x.fx?(x.fx.n?`parcela ${x.fx.p} de ${x.fx.n}, `:'')+'todo dia '+x.fx.dia:quando(x.dt)}</span></li>`).join('');
+  $('prev').innerHTML=l.map(x=>`<li>${x.v?R(x.v):'Falta o valor:'} ${esc(x.d)} <span>${x.t==='e'?'entrada, ':x.v<0?'tirado, ':x.t==='s'?'guardado, ':''}${esc(x.c)}, ${x.fx?.falta?'falta dizer as parcelas':x.fx?(x.fx.n?`parcela ${x.fx.p} de ${x.fx.n}, `:'')+'todo dia '+x.fx.dia:quando(x.dt)}</span></li>`).join('');
   if(db)aviso($('msg').value.trim()&&!l.length?'Falta o valor. Exemplo: 10 na coca.':'');
 }
 $('msg').oninput=previa;
@@ -304,16 +304,17 @@ $('f').onsubmit=async e=>{
   const tip=ok.filter(([x])=>!x.fx&&TIPICA.test(norm(x.d))&&!fixos.some(f=>norm(f.d)===norm(x.d)));
   if(ok.length){const tot=ok.reduce((a,[x])=>a+x.v,0);toast(ok.length>1?`${ok.length} anotados, ${R(tot)}`:ok[0][0].fx?`${ok[0][0].d}: ${R(tot)} por mês`:`Anotado: ${ok[0][0].d}, ${R(tot)}`,async()=>{await Promise.all(ok.map(([,r])=>r.delete()));for(const m of new Set(ok.filter(([x])=>!x.fx).map(([x])=>x.dt.slice(0,7))))depois(m)},tip.length?async()=>{
     $('toast').hidden=true;try{for(const[x,q]of tip){await fcol().doc('de-'+q.id).set(corpoF({...x,dia:+x.dt.slice(8),ini:x.dt.slice(0,7)}));await q.delete();depois(x.dt.slice(0,7))}toast(tip.map(([x])=>x.d).join(', ')+(tip.length>1?' agora entram todo mês':' agora entra todo mês'))}catch{aviso('Não consegui repetir. Toque no lançamento e escolha Todo mês.')}}:null)}
-  if(ruim.length){$('msg').value=ruim.map(x=>`${cru(x.v)} reais ${x.t==='e'?'recebi ':x.t==='s'?'guardei ':''}${x.d} ${x.fx?(x.fx.n?`parcela ${x.fx.p}/${x.fx.n} `:'')+'todo mês dia '+x.fx.dia:x.dt.split('-').reverse().join('/')}`).join('\n');previa();aviso('Não consegui salvar o que voltou para o campo. Tente de novo.')}
+  if(ruim.length){$('msg').value=ruim.map(x=>`${cru(Math.abs(x.v))} reais ${x.t==='e'?'recebi ':x.v<0?'tirei da caixinha ':x.t==='s'?'guardei ':''}${x.v<0?'':x.d} ${x.fx?(x.fx.n?`parcela ${x.fx.p}/${x.fx.n} `:'')+'todo mês dia '+x.fx.dia:x.dt.split('-').reverse().join('/')}`).join('\n');previa();aviso('Não consegui salvar o que voltou para o campo. Tente de novo.')}
   fila=sem.map(x=>({...x,...x.fx}));if(fila.length)abreFx(fila.shift());else $('msg').focus();
 };
-const opc=(t,s)=>$('e-c').innerHTML=CATS.filter(c=>c[1]===t).map(c=>`<option${c[0]===s?' selected':''}>${esc(c[0])}</option>`).join('');
-$('lista').onclick=e=>{const b=e.target.closest('.it');if(!b)return;const x=itens.find(i=>i.id===b.dataset.id);if(!x)return;editando=x;$('e-d').value=x.d;$('e-v').value=cru(x.v);$('e-t').value=x.t;opc(x.t,x.c);$('e-dt').value=x.dt;$('e-er').textContent='';$('e-rl').hidden=!!x.fx;$('e-al').hidden=!x.fx;$('e-r').value='n';$('e-a').value='t';$('e-p').value='1';$('e-n').value='';$('e-par').hidden=true;$('de').showModal()};
+const opc=(t,s)=>$('e-c').innerHTML=CATS.filter(c=>c[1]===(t==='r'?'s':t)).map(c=>`<option${c[0]===s?' selected':''}>${esc(c[0])}</option>`).join('');
+$('lista').onclick=e=>{const b=e.target.closest('.it');if(!b)return;const x=itens.find(i=>i.id===b.dataset.id);if(!x)return;editando=x;$('e-d').value=x.d;$('e-v').value=cru(Math.abs(x.v));$('e-t').value=x.v<0?'r':x.t;opc(x.t,x.c);$('e-dt').value=x.dt;$('e-er').textContent='';$('e-rl').hidden=!!x.fx;$('e-al').hidden=!x.fx;$('e-r').value='n';$('e-a').value='t';$('e-p').value='1';$('e-n').value='';$('e-par').hidden=true;$('de').showModal()};
 $('e-r').onchange=()=>$('e-par').hidden=$('e-r').value!=='p';
 $('e-t').onchange=()=>opc($('e-t').value);
 $('fe').onsubmit=async e=>{
   e.preventDefault();const a=editando,v=cents($('e-v').value);if(!(v>0)){$('e-er').textContent='Escreva um valor maior que zero, como 12,50.';return}
-  const n={...a,d:$('e-d').value.trim()||a.d,v,t:$('e-t').value,c:$('e-c').value,dt:$('e-dt').value},m0=a.dt.slice(0,7),m1=n.dt.slice(0,7);if(a.fx&&m0!==m1){$('e-er').textContent='Escolha um dia dentro de '+nomeM(m0)+'.';return}
+  const tira=$('e-t').value==='r';if(tira&&(a.fx||$('e-r').value!=='n')){$('e-er').textContent='Dinheiro tirado da caixinha não se repete. Escolha Não repete.';return}
+  const n={...a,d:$('e-d').value.trim()||a.d,v:tira?-v:v,t:tira?'s':$('e-t').value,c:$('e-c').value,dt:$('e-dt').value},m0=a.dt.slice(0,7),m1=n.dt.slice(0,7);if(a.fx&&m0!==m1){$('e-er').textContent='Escolha um dia dentro de '+nomeM(m0)+'.';return}
   const rep=a.fx?'n':$('e-r').value,pp=+$('e-p').value,nn=+$('e-n').value,dia=+n.dt.slice(8);
   if(rep==='p'&&!(Number.isInteger(pp)&&Number.isInteger(nn)&&pp>=1&&nn>=pp&&nn<=480)){$('e-er').textContent='Confira as parcelas: a deste mês não pode passar do total.';return}
   const base={d:n.d,v,t:n.t,c:n.c,dia};
