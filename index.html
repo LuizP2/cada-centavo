@@ -8,6 +8,7 @@
 <link rel="apple-touch-icon" href="icone-180.png">
 <link rel="icon" href="icone-180.png">
 <script src="armazenamento.js"></script>
+<script src="extrato.js"></script>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;600;800&display=swap">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#14120b);--ink:light-dark(#1a1508,#f6efd9);--dim:light-dark(#665e4a,#b5ab8f);--line:light-dark(#e2dcc9,#373222);--band:light-dark(#f7c731,#3a2f06);--bandink:light-dark(#1a1508,#fff0bd);--field:light-dark(#fff,#1d190c);--red:light-dark(#b81f36,#ff8b98);--btn:light-dark(#1a1508,#f7c731);--btnink:light-dark(#fff,#1a1508)}
@@ -69,6 +70,7 @@ main{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:44px}
 </main>
 <section class="w" id="fixas"><div class="hd"><h2>Contas fixas e parcelas</h2><button class="lk" id="novo">Adicionar</button></div><p id="fxt" class="dim"></p><div id="fxl"></div></section>
 <section class="w" id="ano"><div class="hd"><h2 id="anot"></h2><button class="lk" id="csv" hidden>Baixar CSV</button></div><p class="dim">Barra de cima: o que entrou. Barra de baixo: o que gastou. À direita, a sobra. Meses futuros mostram só o que já está programado.</p><div id="meses"></div>
+<div class="hd" style="margin-top:32px;flex-wrap:wrap"><p class="dim" style="flex:1 1 260px">Traga o extrato do banco (OFX ou CSV). Cada lançamento entra no mês da própria data e o que já estava aqui não duplica.</p><button class="lk" id="imp">Importar extrato</button></div><p class="est" id="impm" role="status"></p><input type="file" id="ext" multiple hidden>
 <div class="hd" style="margin-top:32px;flex-wrap:wrap"><p class="dim" style="flex:1 1 260px">Seus dados ficam só neste aparelho. Faça um backup de vez em quando.</p><span><button class="lk" id="bk">Fazer backup</button><button class="lk" id="rst">Restaurar</button></span></div><p class="est" id="bkm" role="status"></p><input type="file" id="arq" accept=".json,.txt,application/json,text/plain" hidden></section>
 <style>
 dialog{border:0;border-radius:14px;background:var(--bg);color:var(--ink);width:min(440px,calc(100vw - 24px));padding:20px;max-height:88vh;overflow:auto}
@@ -93,17 +95,18 @@ dialog::backdrop{background:#0009}dialog label{display:block;font-weight:600;mar
 <div class="ac"><button type="button" class="fecha">Cancelar</button><button class="go">Salvar</button></div>
 <div class="ac" id="x-ac"><button type="button" class="lk" id="x-fim">Encerrar após este mês</button><button type="button" class="lk" id="x-x">Excluir de todos os meses</button></div></form></dialog>
 <dialog id="dc" aria-labelledby="dct"><h2 id="dct">Meta e limites do mês</h2><form id="fc"><label>Quanto quero guardar por mês (R$)<input id="c-meta" inputmode="decimal"></label><p class="dim" style="margin-top:16px">Limite de gasto por categoria. Deixe vazio para não ter limite.</p><div id="lims"></div><div class="ac"><button type="button" class="fecha">Cancelar</button><button class="go">Salvar</button></div></form></dialog>
+<dialog id="di" aria-labelledby="dit"><h2 id="dit">Conferir importação</h2><form id="fi"><div id="i-r"></div><div class="ac"><button type="button" class="fecha">Cancelar</button><button class="go">Importar</button></div></form></dialog>
 <div id="toast" role="status" hidden><span></span><button class="lk" id="rep" hidden>Repetir todo mês</button><button class="lk">Desfazer</button></div>
 <script>
 {
 /*PARSER*/
 const CATS=[
-['Alimentação','g','#c2273d','coca,refri,refrigerante,almoco,janta,jantar,lanche,cafe,padaria,pao,pizza,hamburguer,burger,ifood,restaurante,salgado,acai,sorvete,marmita,quentinha,cerveja,agua,suco,doce,chocolate,pastel,podrao,mcdonalds,comida,bolo,biscoito'],
-['Mercado','g','#c4600d','mercado,supermercado,feira,hortifruti,acougue,carne,compras do mes,assai,atacadao,mundial'],
-['Transporte','g','#2a6fb0','uber,99,onibus,metro,trem,brt,passagem,gasolina,combustivel,estacionamento,pedagio,taxi,van,bilhete'],
+['Alimentação','g','#c2273d','coca,refri,refrigerante,almoco,janta,jantar,lanche,cafe,padaria,pao,pizza,hamburguer,burger,ifood,restaurante,rest,lanchonete,ifd,burguer,sorveteria,confeitaria,salgado,acai,sorvete,marmita,quentinha,cerveja,agua,suco,doce,chocolate,pastel,podrao,mcdonalds,comida,bolo,biscoito'],
+['Mercado','g','#c4600d','mercado,supermercado,feira,hortifruti,acougue,carne,compras do mes,assai,atacadista,carrefour,mercearia,atacadao,mundial'],
+['Transporte','g','#2a6fb0','uber,99,99app,99pop,posto,auto posto,onibus,metro,trem,brt,passagem,gasolina,combustivel,estacionamento,pedagio,taxi,van,bilhete'],
 ['Casa e contas','g','#5b3f8f','aluguel,luz,agua da casa,conta de agua,internet,gas,condominio,celular,plano do celular,light,iptu,fatura,boleto,vivo,claro,tim'],
 ['Lazer','g','#c23f7a','cinema,show,netflix,spotify,jogo,steam,bar,festa,praia,viagem,passeio,ingresso,disney,hbo,streaming,futebol'],
-['Saúde','g','#17786f','farmacia,remedio,medico,dentista,consulta,exame,academia,oculos'],
+['Saúde','g','#17786f','farmacia,drogaria,drogasil,droga raia,remedio,medico,dentista,consulta,exame,academia,oculos'],
 ['Estudos','g','#7a5230','faculdade,curso,livro,apostila,mensalidade,xerox,papelaria'],
 ['Canais e ferramentas','g','#3b3fa8','claude,chatgpt,capcut,canva,elevenlabs,dominio,vercel,microfone,midjourney,hospedagem'],
 ['Compras','g','#8a3b0c','placa de video,computador,notebook,monitor,teclado,mouse,ssd,headset,cadeira,roupa,camisa,camiseta,tenis,calca,sapato,shopee,amazon,mercado livre,shein,presente,fone,barbeiro,cabelo,perfume'],
@@ -264,20 +267,21 @@ function desenhaAno(){
   $('anot').textContent='O ano de '+y;
   $('meses').innerHTML=ks.map((k,i)=>{const a=tt[k],s=a.e-a.g-a.s;return`<button class="mm" data-m="${k}" aria-label="Abrir ${MES[i]}"><b>${MES[i].slice(0,3)}</b><span class="bs"><i style="width:${a.e/mx*100}%;background:light-dark(#e0a800,#f7c731)"></i><i style="width:${a.g/mx*100}%;background:#c2273d"></i></span><span class="num">${a.e||a.g||a.s?R(s):'–'}</span></button>`}).join('');
 }
-const linhas=s=>s.docs.map(d=>({...d.data(),id:d.id}));
-async function puxa(m){try{const l=linhas(await col(m).get());ano[m]=l;return l}catch{return null}}
+const linhasDe=s=>s.docs.map(d=>({...d.data(),id:d.id}));
+async function puxa(m){try{const l=linhasDe(await col(m).get());ano[m]=l;return l}catch{return null}}
 async function puxaAno(){const y=ym.slice(0,4);await Promise.all(MES.map((_,i)=>y+'-'+p2(i+1)).filter(k=>k!==ym&&!ano[k]).map(puxa));desenhaAno()}
 function abre(m){
   const mudou=m.slice(0,4)!==ym.slice(0,4)||!un;ym=m;docs=[];carregou=false;desenha();if(!db)return;
   if(un)un();
   const t=setTimeout(()=>aviso('A conexão está demorando. O que aparece pode estar desatualizado.'),10000);
-  un=col(m).onSnapshot(s=>{docs=linhas(s);if(!s.metadata.fromCache){clearTimeout(t);carregou=true;if($('aviso').textContent.startsWith('A conexão'))aviso('')}desenha()},()=>{clearTimeout(t);aviso('A conexão caiu. Recarregue a página para continuar.');$('env').disabled=true});
+  un=col(m).onSnapshot(s=>{docs=linhasDe(s);if(!s.metadata.fromCache){clearTimeout(t);carregou=true;if($('aviso').textContent.startsWith('A conexão'))aviso('')}desenha()},()=>{clearTimeout(t);aviso('A conexão caiu. Recarregue a página para continuar.');$('env').disabled=true});
   if(mudou)puxaAno();
 }
 const TIPICA=/\b(luz|light|conta de agua|internet|aluguel|condominio|faculdade|mensalidade|academia|plano|celular|gas|netflix|spotify|escola|curso|salario|seguro)\b/;
 function toast(s,fn,rep){desfaz=fn;$('rep').hidden=!rep;$('rep').onclick=rep||null;$('toast').firstChild.textContent=s;$('toast').lastChild.hidden=!fn;$('toast').hidden=false;clearTimeout(tTimer);tTimer=setTimeout(()=>$('toast').hidden=true,rep?15000:8000)}
 $('toast').lastChild.onclick=async()=>{$('toast').hidden=true;try{await desfaz?.()}catch{aviso('Não consegui desfazer. Tente de novo.')}};
-const corpo=x=>({d:x.d,v:x.v,t:x.t,c:x.c,dt:x.dt,em:x.em||Date.now(),...(x.fx?{fx:x.fx}:{})});
+const corpo=x=>({d:x.d,v:x.v,t:x.t,c:x.c,dt:x.dt,em:x.em||Date.now(),...(x.o?{o:x.o}:{}),...(x.fx?{fx:x.fx}:{})});
+const cam=(m,id)=>'data/users/'+uid+'/lists/'+(m?'m-'+m:'fixos')+'/'+id;
 const depois=m=>{if(m!==ym)puxa(m).then(desenhaAno)};
 const quando=d=>d===iso(new Date())?'hoje':d.split('-').reverse().slice(0,2).join('/');
 function previa(){
@@ -321,7 +325,7 @@ $('fe').onsubmit=async e=>{
     if(!a.virt)await col(m0).doc(a.id).delete();depois(m0);$('de').close();toast(`${n.d}: mudou deste mês em diante`)
   }catch{$('e-er').textContent='Não consegui salvar. Tente de novo.'}return}
   try{await col(m1).doc(a.id).set(corpo(n));if(m0!==m1)await col(m0).doc(a.id).delete();depois(m0);depois(m1);$('de').close();
-    if(n.c!==a.c&&cfgOk&&!a.fx){const k=norm(n.d);cfg={...cfg,regras:{...cfg.regras,[k]:n.c}};salvaCfg().catch(()=>{});toast(`Da próxima vez, “${n.d}” vai para ${n.c}`)}
+    if(n.c!==a.c&&cfgOk&&!a.fx){const k=norm(n.d);cfg={...cfg,regras:{...cfg.regras,[k]:n.c}};salvaCfg().catch(()=>{});const ig=armazem.lancamentos().filter(x=>x.id!==a.id&&!x.fx&&x.t===n.t&&x.c===a.c&&norm(x.d)===k);if(ig.length){armazem.lote(ig.map(({id,...x})=>[cam(x.dt.slice(0,7),id),{...x,c:n.c}]));ano={[ym]:docs};puxaAno()}toast(`“${n.d}” agora vai para ${n.c}${ig.length?`, inclusive ${ig.length} que já estavam aqui`:''}`)}
   }catch{$('e-er').textContent='Não consegui salvar. Tente de novo.'}
 };
 $('e-x').onclick=async()=>{const a=editando,m=a.dt.slice(0,7);try{const ref=col(m).doc(a.id);await(a.fx?ref.set({...corpo(a),pula:true}):ref.delete());$('de').close();depois(m);toast((a.fx?'Tirado deste mês: ':'Excluído: ')+a.d,async()=>{await(a.virt?ref.delete():ref.set(corpo(a)));depois(m)})}catch{$('e-er').textContent='Não consegui excluir. Tente de novo.'}};
@@ -375,6 +379,43 @@ $('csv').onclick=async()=>{
   try{await dl.save({filename:'cada-centavo-'+y+'.csv',data:new Blob([txt],{type:'text/csv'})})}catch{aviso('O arquivo não foi baixado.')}
 };
 desenha();
+let plano=null;
+async function importa(textos){
+  const diz=s=>{$('impm').textContent=s;aviso(s)};diz('');
+  const linhas=textos.flatMap(extrato.ler);
+  if(!linhas.length){diz('Não reconheci este arquivo. Baixe o extrato no banco em OFX ou CSV (PDF não funciona).');return}
+  const c=await cdoc().get();
+  fixos=linhasDe(await fcol().get());const regras=(c.exists&&c.data().regras)||{};
+  const faz=fatura=>{
+    const vistos=armazem.vistos(),guardados=armazem.lancamentos(),p=extrato.planeja({linhas:linhas.filter(l=>!l.k||fatura&&l.k==='f'),guardados,fixos,vistos,vale,raiz,categoria,regras});
+    return{...p,rec:extrato.recorrentes([...guardados,...p.novos],fixos,vistos,agora())}};
+  plano={faz,p:faz(false),fat:linhas.filter(l=>l.k==='f').length,fora:linhas.filter(l=>l.k==='i').length};
+  $('i-r').innerHTML=(plano.fat?`<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="i-f" style="width:auto">Contar ${plano.fat} pagamento${plano.fat>1?'s':''} de fatura como gasto. Marque só se não for importar a fatura do cartão.</label>`:'')+'<div id="i-l"></div>';
+  if(plano.fat)$('i-f').onchange=()=>{plano.p=faz($('i-f').checked);conferir()};
+  conferir();$('di').showModal();
+}
+function conferir(){
+  const{p,fora}=plano,ms=[...new Set(p.novos.map(x=>x.dt.slice(0,7)))].sort();
+  $('i-l').innerHTML=(ms.length?ms.map(m=>{const l=p.novos.filter(x=>x.dt.startsWith(m)),r=resumo(l);return`<p style="margin-top:8px"><b>${nomeM(m)}</b><br><span class="dim">${l.length} lançamento${l.length>1?'s':''}, entrou ${R(r.e)}, saiu ${R(r.g)}</span></p>`}).join(''):'<p>Nenhum lançamento novo.</p>')
+    +`<p class="dim" style="margin-top:12px">${p.repetidos?p.repetidos+' já estavam aqui. ':''}${fora?fora+' de fora, por serem aplicação, resgate ou pagamento do cartão.':''}</p>`
+    +(p.rec.length?'<p style="margin-top:16px"><b>Parecem contas fixas.</b> As marcadas passam a entrar sozinhas todo mês.</p>'+p.rec.map((f,i)=>`<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-r="${i}" checked style="width:auto">${esc(f.d)}, ${f.t==='e'?'+ ':''}${R(f.v)}, dia ${f.dia}</label>`).join(''):'');
+}
+function grava(p,fx){
+  const novos=p.novos.map(({id,...x})=>[cam(x.dt.slice(0,7),id||fcol().doc().id),corpo(x)]),ops=[...novos,...fx.map(f=>[cam(null,fcol().doc().id),corpoF(f)])],antes=armazem.vistos(),dep=new Set([...antes,...p.chaves,...p.rec.map(r=>r.k)]);
+  try{if(ops.length)armazem.lote(ops);armazem.guardaVistos(dep)}catch{aviso('Não consegui salvar a importação. O armazenamento do navegador pode estar cheio.');return}
+  ano={[ym]:docs};puxaAno();
+  if(ops.length)toast(`${novos.length} lançamento${novos.length===1?'':'s'}${fx.length?` e ${fx.length} conta${fx.length>1?'s fixas':' fixa'}`:''} do extrato`,()=>{armazem.lote(ops.map(([k])=>[k,null]));armazem.guardaVistos(antes);ano={[ym]:docs};puxaAno()});
+}
+$('fi').onsubmit=e=>{e.preventDefault();const fx=plano.p.rec.filter((_,i)=>$('i-l').querySelector(`[data-r="${i}"]`).checked);$('di').close();grava(plano.p,fx)};
+$('imp').onclick=()=>{if(db)$('ext').click()};
+$('ext').onchange=async()=>{const fs=[...$('ext').files];$('ext').value='';if(fs.length)importa(await Promise.all(fs.map(async f=>extrato.texto(await f.arrayBuffer()))))};
+async function recebido(){
+  if(!new URLSearchParams(location.search).has('recebido'))return;
+  history.replaceState(null,'','./');
+  const c=await caches.open('recebido'),r=await c.match('recebido');if(!r)return;
+  const{arquivos,texto}=await r.json();await c.delete('recebido');
+  if(arquivos.length)await importa(arquivos);else if(texto){$('msg').value=texto;previa()}
+}
 $('bk').onclick=()=>armazem.backup();
 $('rst').onclick=()=>$('arq').click();
 $('arq').onchange=async()=>{
@@ -389,8 +430,9 @@ if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWo
   if(!b||!id){aviso('Este navegador está bloqueando o armazenamento, então nada pode ser salvo. Saia da aba anônima e tente de novo.');return}
   db=b;uid=id;dl=w;$('csv').hidden=!w;$('env').disabled=false;aviso('');
   cdoc().onSnapshot(s=>{if(s.exists){cfg={meta:0,lim:{},regras:{},...s.data()};cfgTem=true}if(!s.metadata.fromCache)cfgOk=true;desenha();if($('msg').value)previa()},()=>{});
-  fcol().onSnapshot(s=>{fixos=linhas(s);desenha()},()=>aviso('Não consegui carregar as contas fixas. Recarregue a página.'));
+  fcol().onSnapshot(s=>{fixos=linhasDe(s);desenha()},()=>aviso('Não consegui carregar as contas fixas. Recarregue a página.'));
   abre(ym);
+  recebido().catch(()=>aviso('Não consegui ler o que foi compartilhado. Tente de novo.'));
 })();
 }
 </script></body></html>

@@ -1,0 +1,104 @@
+// Lê extratos (OFX/CSV) e decide o que é novo. Sem tela e sem armazenamento.
+const extrato = (() => {
+  const norm = s => String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  const p2 = n => String(n).padStart(2, '0');
+  const chave = s => norm(s).replace(/[^a-z]+/g, ' ').trim().replace(/^(?:pag|pg|mp|dl|ec|pix)\s+(?=\S)/, '');
+  const dias = (a, b) => Math.abs(Date.parse(a) - Date.parse(b)) / 864e5;
+  const mesMais = (m, n) => { const [y, k] = m.split('-').map(Number), i = y * 12 + k - 1 + n; return Math.floor(i / 12) + '-' + p2(i % 12 + 1); };
+
+  function texto(bytes) {
+    try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { return new TextDecoder('windows-1252').decode(bytes); }
+  }
+  function data(s) {
+    let m = s.match(/^(\d{4})-?(\d{2})-?(\d{2})/), a;
+    if (m) a = [m[1], m[2], m[3]];
+    else if (m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4}|\d{2})(?!\d)/)) a = [m[3].length === 2 ? '20' + m[3] : m[3], p2(m[2]), p2(m[1])];
+    else return null;
+    const d = new Date(Date.UTC(+a[0], a[1] - 1, +a[2]));
+    return d.getUTCMonth() === a[1] - 1 && d.getUTCDate() === +a[2] ? a.join('-') : null;
+  }
+  function centavos(s) {
+    s = s.replace(/r\$|\s|−/gi, c => c === '−' ? '-' : '');
+    if (s.includes(',') && s.lastIndexOf(',') > s.lastIndexOf('.')) s = s.replace(/\./g, '').replace(',', '.'); else s = s.replace(/,/g, '');
+    return /^[+-]?\d+(\.\d+)?$/.test(s) ? Math.round(parseFloat(s) * 100) : NaN;
+  }
+  // "Transferência enviada pelo Pix - Fulano - CPF - banco" vira "Fulano"; colunas de cartão "LOJA   CIDADE" viram "LOJA".
+  function nome(s) {
+    s = s.replace(/&amp;/g, '&').replace(/"/g, '').trim();
+    const r = s.replace(/^(?:compra (?:no|de|com|via)?\s*(?:cart[aã]o de )?(?:d[eé]bito|cr[eé]dito|cart[aã]o|nupay)|transfer[eê]ncia (?:enviada|recebida)(?: pelo pix)?|pix (?:enviado|recebido)|pagamento (?:de boleto )?efetuado)\s*(?:interno|via nupay)?\s*[-:]?\s*/i, '')
+      .replace(/^cp\s*:\s*\d+\s*-\s*/i, '');
+    return ((r || s).split(/\s{2,}/)[0].split(' - ')[0].trim() || s).slice(0, 80);
+  }
+  // f: pagamento de fatura; i: dinheiro que só mudou de lugar.
+  function tipoDe(n, cartao) {
+    if (/fatura/.test(n) || cartao && /pagamento (recebido|on ?line)|^pagamento\b/.test(n)) return cartao ? 'i' : 'f';
+    return !/rendimento/.test(n) && /\baplicacao\b|\bresgate\b|credito liberado|mesma titularidade|entre contas|\bporquinho\b/.test(n) ? 'i' : '';
+  }
+  const linha = (dt, c, tipo, desc, cartao) => dt && c ? { dt, v: Math.abs(c), t: (cartao ? c < 0 : c > 0) ? 'e' : 'g', d: nome(desc || tipo) || 'Sem descrição', k: tipoDe(norm(tipo + ' ' + desc), cartao) } : null;
+
+  function ofx(s) {
+    return s.split(/<STMTTRN>/i).slice(1).map(b => {
+      const g = n => (b.match(new RegExp('<' + n + '>([^<\\r\\n]*)', 'i')) || [, ''])[1].trim();
+      return linha(data(g('DTPOSTED')), centavos(g('TRNAMT')), '', g('MEMO') || g('NAME'), false);
+    }).filter(Boolean);
+  }
+  function campos(l, sep) {
+    const o = ['']; let q = false;
+    for (const c of l) if (c === '"') q = !q; else if (c === sep && !q) o.push(''); else o[o.length - 1] += c;
+    return o.map(x => x.trim());
+  }
+  const NOMES = ['descricao', 'title', 'description', 'lancamento', 'historico'];
+  function csv(s) {
+    const ls = s.replace(/^﻿/, '').split(/\r?\n/).filter(l => l.trim());
+    for (let i = 0; i < ls.length; i++) for (const sep of [';', ',', '\t']) {
+      const h = campos(norm(ls[i]), sep), iD = h.findIndex(x => x.startsWith('data') || x === 'date'), iV = h.findIndex(x => /^(valor|amount)\b/.test(x)), n = NOMES.find(x => h.includes(x));
+      if (iD < 0 || iV < 0 || !n) continue;
+      const iN = h.indexOf(n), iH = n === 'historico' ? -1 : h.indexOf('historico');
+      // Faturas de cartão (Nubank: title; Inter: lançamento + tipo) trazem compra com valor positivo.
+      const cartao = n === 'title' || n === 'lancamento' && h.includes('tipo');
+      return ls.slice(i + 1).map(l => { const f = campos(l, sep); return f.length > Math.max(iD, iV, iN, iH) ? linha(data(f[iD]), centavos(f[iV]), iH < 0 ? '' : f[iH], f[iN], cartao) : null; }).filter(Boolean);
+    }
+    return [];
+  }
+  const ler = s => /<STMTTRN>/i.test(s) ? ofx(s) : csv(s);
+
+  const parecido = (a, b) => { a = chave(a); b = chave(b); return Math.min(a.length, b.length) >= 4 && (a.includes(b) || b.includes(a)); };
+
+  /** Cada lançamento já guardado anula no máximo uma linha, então duas compras iguais no mesmo dia continuam sendo duas. */
+  function planeja({ linhas, guardados, fixos, vistos, vale, raiz, categoria, regras }) {
+    const conta = {}, livres = guardados.map(x => ({ x, usado: false })), chaves = [], temFx = new Set(guardados.filter(x => String(x.id).startsWith('fx-')).map(x => x.dt.slice(0, 7) + x.id));
+    const todas = linhas.map(l => { const b = ['x', l.dt, l.t, l.v, norm(l.d)].join('|'), n = conta[b] = (conta[b] || 0) + 1, k = b + '|' + n; chaves.push(k); return { l, k, novo: true }; });
+    const casa = (l, folga) => {
+      const g = livres.filter(g => !g.usado && g.x.v === l.v && g.x.t === l.t && (folga ? g.x.o !== 'x' && dias(g.x.dt, l.dt) <= 3 : g.x.dt === l.dt)).sort((a, b) => dias(a.x.dt, l.dt) - dias(b.x.dt, l.dt))[0];
+      if (g) g.usado = true; return !!g;
+    };
+    for (const i of todas) if (vistos.has(i.k)) { casa(i.l) || casa(i.l, true); i.novo = false; }
+    for (const folga of [false, true]) for (const i of todas) if (i.novo && casa(i.l, folga)) i.novo = false;
+    const novos = todas.filter(i => i.novo).map(({ l }) => {
+      const m = l.dt.slice(0, 7), dia = +l.dt.slice(8);
+      const f = fixos.find(f => vale(f, m) && f.t === l.t && !temFx.has(m + 'fx-' + raiz(f)) && (parecido(f.d, l.d) && l.v >= f.v / 2 && l.v <= f.v * 2 || l.v === f.v && Math.abs(dia - f.dia) <= 5));
+      if (f) temFx.add(m + 'fx-' + raiz(f));
+      return { d: f ? f.d : l.d, v: l.v, t: l.t, c: f ? f.c : categoria(l.d, l.t, regras)[0], dt: l.dt, o: 'x', ...(f ? { id: 'fx-' + raiz(f), fx: raiz(f) } : {}) };
+    });
+    return { novos, chaves, repetidos: todas.length - novos.length };
+  }
+
+  /** Uma vez por mês nos 3 últimos meses, com valor e dia parecidos. */
+  function recorrentes(docs, fixos, vistos, mesAtual) {
+    const g = {};
+    for (const x of docs) if (!x.fx && !x.pula && (x.t === 'g' || x.t === 'e') && chave(x.d).length >= 3) (g[x.t + '|' + chave(x.d)] ||= []).push(x);
+    const vao = a => Math.max(...a) - Math.min(...a), out = [];
+    for (const [k, l] of Object.entries(g)) {
+      l.sort((a, b) => a.dt.localeCompare(b.dt));
+      const u = l[l.length - 1], ult = u.dt.slice(0, 7);
+      if (ult < mesMais(mesAtual, -1) || ult > mesAtual || vistos.has('r|' + k) || fixos.some(f => f.t === u.t && parecido(f.d, u.d))) continue;
+      const tres = [0, -1, -2].map(n => l.filter(x => x.dt.startsWith(mesMais(ult, n))));
+      if (tres.some(a => a.length !== 1)) continue;
+      const xs = tres.flat(), ds = xs.map(x => +x.dt.slice(8));
+      if (xs.some(x => Math.abs(x.v - u.v) > u.v * .3) || Math.min(vao(ds), vao(ds.map(d => (d + 15) % 31))) > 6) continue;
+      out.push({ k: 'r|' + k, d: u.d, v: u.v, t: u.t, c: u.c, dia: +u.dt.slice(8), ini: mesMais(ult, 1) });
+    }
+    return out.sort((a, b) => b.v - a.v);
+  }
+  return { texto, ler, planeja, recorrentes };
+})();

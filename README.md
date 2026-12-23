@@ -57,6 +57,17 @@ Só no navegador de quem usa. Não há conta, servidor nem envio de lançamentos
 
 Instale na tela de início antes de começar a anotar, porque o ícone e o Safari podem guardar dados separados.
 
+### Importar extrato
+
+Toque em **Importar extrato** e escolha um ou mais arquivos OFX ou CSV do banco ou do cartão. No Android, com o app instalado, também dá para compartilhar o arquivo direto do app do banco.
+
+- Cada lançamento entra no mês da própria data.
+- Importar de novo não duplica, e o que você excluiu não volta.
+- Contas que se repetem por três meses são sugeridas como contas fixas.
+- Aplicação, resgate e pagamento de fatura ficam de fora.
+
+Testes: `node --test`.
+
 ## Arquivos
 
 | Arquivo | O que faz |
@@ -65,7 +76,8 @@ Instale na tela de início antes de começar a anotar, porque o ícone e o Safar
 | `CLAUDE.md` | Instruções para o Claude criar o artefato |
 | `index.html` | App completo para o navegador |
 | `armazenamento.js` | Na versão do navegador, salva no navegador, faz e restaura backup |
-| `sw.js` | Faz o app abrir sem internet |
+| `extrato.js` | Lê extratos e evita duplicados |
+| `sw.js` | Faz o app abrir sem internet e recebe arquivos compartilhados |
 | `manifest.webmanifest` | Nome e ícone ao instalar |
 
 Para mudar categorias e palavras reconhecidas, edite a lista `CATS` na versão que você usa.

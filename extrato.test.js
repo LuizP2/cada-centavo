@@ -1,0 +1,40 @@
+// node --test
+const test = require('node:test'), assert = require('node:assert'), fs = require('node:fs');
+const ex = new Function(fs.readFileSync(__dirname + '/extrato.js', 'utf8') + ';return extrato')();
+const vale = (f, m) => f.ini <= m && (!f.fim || m <= f.fim), raiz = f => f.raiz || f.id;
+const planeja = o => ex.planeja({ guardados: [], fixos: [], vistos: new Set(), vale, raiz, categoria: () => ['Outros gastos'], regras: {}, ...o });
+const v = l => l.map(x => [x.dt, x.t, x.v, x.d, x.k]);
+
+test('conta do Inter com preâmbulo', () => assert.deepEqual(v(ex.ler(' Extrato Conta Corrente\nConta ;123\nSaldo ;9,99\n\nData Lançamento;Histórico;Descrição;Valor;Saldo\n05/11/2026;Compra no débito;IFOOD *LANCHE;-48,90;1.000,00\n06/10/2026;Pix recebido;Maria Souza;1.200,00;2.200,00\n08/11/2026;Pagamento efetuado;Fatura cartão Inter;-500,00;1,00\n09/11/2026;Resgate;Global;50,00;1,00\n10/11/2026;IOF;;-1,23;1,00')), [
+  ['2026-11-05', 'g', 4890, 'IFOOD *LANCHE', ''], ['2026-10-06', 'e', 120000, 'Maria Souza', ''], ['2026-11-08', 'g', 50000, 'Fatura cartão Inter', 'f'], ['2026-11-09', 'e', 5000, 'Global', 'i'], ['2026-11-10', 'g', 123, 'IOF', '']]));
+test('conta e cartão do Nubank', () => {
+  assert.deepEqual(v(ex.ler('Data,Valor,Identificador,Descrição\n01/11/2026,-30.50,a1,Transferência enviada pelo Pix - JOAO SILVA - •••.1 - BANCO\n02/11/2026,-1200.00,a2,Compra no débito - PADARIA')), [['2026-11-01', 'g', 3050, 'JOAO SILVA', ''], ['2026-11-02', 'g', 120000, 'PADARIA', '']]);
+  assert.deepEqual(v(ex.ler('date,title,amount\n2026-11-05,"Uber, viagem",23.40\n2026-11-06,Pagamento recebido,-500.00')), [['2026-11-05', 'g', 2340, 'Uber, viagem', ''], ['2026-11-06', 'e', 50000, 'Pagamento recebido', 'i']]);
+});
+test('fatura do Inter', () => assert.deepEqual(v(ex.ler('"Data","Lançamento","Categoria","Tipo","Valor"\n"05/11/2026","NETFLIX.COM   SAO PAULO  BRA","LAZER","Compra à vista","R$ 1.045,90"')), [['2026-11-05', 'g', 104590, 'NETFLIX.COM', '']]));
+test('OFX e lixo', () => {
+  assert.deepEqual(v(ex.ler('<OFX><STMTTRN><DTPOSTED>20261105120000[-3:BRT]<TRNAMT>-48.90<MEMO>IFOOD</STMTTRN><STMTTRN><DTPOSTED>20260906</DTPOSTED><TRNAMT>200.00</TRNAMT><NAME>Pix Joao</NAME></STMTTRN>')), [['2026-11-05', 'g', 4890, 'IFOOD', ''], ['2026-09-06', 'e', 20000, 'Pix Joao', '']]);
+  assert.deepEqual(ex.ler('oi\nmundo'), []);
+  assert.deepEqual(ex.ler('Data;Descrição;Valor\n31/02/2026;x;-1,00'), []);
+});
+test('não duplica, e compras iguais no mesmo dia continuam duas', () => {
+  const linhas = ex.ler('Data;Descrição;Valor\n05/11/2026;Café;-5,00\n05/11/2026;Café;-5,00'), a = planeja({ linhas });
+  assert.equal(a.novos.length, 2);
+  assert.equal(planeja({ linhas, vistos: new Set(a.chaves) }).novos.length, 0, 'excluído não volta');
+  assert.equal(planeja({ linhas, guardados: [{ ...a.novos[0], id: 'a' }] }).novos.length, 1);
+});
+test('anotado à mão e depois no extrato é a mesma compra', () => {
+  const linhas = ex.ler('Data;Descrição;Valor\n06/11/2026;IFD*X;-48,90'), g = { id: 'a', d: 'Lanche', v: 4890, t: 'g', c: 'X', dt: '2026-11-05' };
+  assert.equal(planeja({ linhas, guardados: [g] }).novos.length, 0);
+  assert.equal(planeja({ linhas, guardados: [{ ...g, o: 'x' }] }).novos.length, 1, 'duas linhas de extrato em dias diferentes são duas compras');
+});
+test('conta fixa paga substitui a prevista', () => {
+  const [n] = planeja({ linhas: ex.ler('Data;Descrição;Valor\n12/11/2026;NETFLIX.COM;-44,90'), fixos: [{ id: 'q1', d: 'Netflix', v: 3990, t: 'g', c: 'Assinaturas', dia: 10, ini: '2026-01' }] }).novos;
+  assert.deepEqual([n.id, n.fx, n.v, n.dt], ['fx-q1', 'q1', 4490, '2026-11-12']);
+});
+test('detecta conta que se repete', () => {
+  const mk = (d, vs) => vs.map(([dt, v]) => ({ d, v, t: 'g', c: 'X', dt }));
+  const docs = [...mk('LUZ SA', [['2026-10-10', 20000], ['2026-11-12', 23000], ['2026-12-11', 21000]]), ...mk('Aluguel', [['2026-09-30', 90000], ['2026-10-31', 90000], ['2026-11-30', 90000]]), ...mk('Mercado', [['2026-10-01', 100], ['2026-11-20', 9000], ['2026-12-05', 500]])];
+  assert.deepEqual(ex.recorrentes(docs, [], new Set(), '2026-12').map(r => [r.d, r.v, r.dia, r.ini]), [['Aluguel', 90000, 30, '2026-12'], ['LUZ SA', 21000, 11, '2027-01']]);
+  assert.equal(ex.recorrentes(docs, [{ d: 'Aluguel', t: 'g' }], new Set(['r|g|luz sa']), '2026-12').length, 0);
+});

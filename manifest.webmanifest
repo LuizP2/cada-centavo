@@ -7,5 +7,38 @@
   "display": "standalone",
   "background_color": "#f7c731",
   "theme_color": "#f7c731",
-  "icons": [{ "src": "icone-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }]
+  "icons": [
+    {
+      "src": "icone-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "share_target": {
+    "action": "receber",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "text": "texto",
+      "files": [
+        {
+          "name": "arquivos",
+          "accept": [
+            ".ofx",
+            ".csv",
+            ".txt",
+            "text/csv",
+            "text/plain",
+            "text/comma-separated-values",
+            "application/csv",
+            "application/x-ofx",
+            "application/ofx",
+            "application/vnd.ms-excel",
+            "application/octet-stream"
+          ]
+        }
+      ]
+    }
+  }
 }
