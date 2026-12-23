@@ -25,7 +25,7 @@ const extrato = (() => {
   // "Transferência enviada pelo Pix - Fulano - CPF - banco" vira "Fulano"; colunas de cartão "LOJA   CIDADE" viram "LOJA".
   function nome(s) {
     s = s.replace(/&amp;/g, '&').replace(/"/g, '').trim();
-    const r = s.replace(/^(?:compra (?:no|de|com|via)?\s*(?:cart[aã]o de )?(?:d[eé]bito|cr[eé]dito|cart[aã]o|nupay)|transfer[eê]ncia (?:enviada|recebida)(?: pelo pix)?|pix (?:enviado|recebido)|pagamento (?:de boleto )?efetuado)\s*(?:interno|via nupay)?\s*[-:]?\s*/i, '')
+    const r = s.replace(/^(?:compra (?:no|de|com|via)?\s*(?:cart[aã]o de )?(?:d[eé]bito|cr[eé]dito|cart[aã]o|nupay)|transfer[eê]ncia (?:enviada|recebida)(?: pelo pix)?(?: via open banking)?|pix (?:enviado|recebido)|pagamento (?:de boleto )?efetuado)\s*(?:interno|via nupay)?\s*[-:]?\s*/i, '')
       .replace(/^cp\s*:\s*\d+\s*-\s*/i, '');
     return ((r || s).split(/\s{2,}/)[0].split(' - ')[0].trim() || s).slice(0, 80);
   }
@@ -34,7 +34,9 @@ const extrato = (() => {
     if (/fatura/.test(n) || cartao && /pagamento (recebido|on ?line)|^pagamento\b/.test(n)) return cartao ? 'i' : 'f';
     return !/rendimento/.test(n) && /\baplicacao\b|\bresgate\b|credito liberado|mesma titularidade|entre contas|\bporquinho\b/.test(n) ? 'i' : '';
   }
-  const linha = (dt, c, tipo, desc, cartao) => dt && c ? { dt, v: Math.abs(c), t: (cartao ? c < 0 : c > 0) ? 'e' : 'g', d: nome(desc || tipo) || 'Sem descrição', k: tipoDe(norm(tipo + ' ' + desc), cartao) } : null;
+  // Caixinha do Nubank: aplicar é guardar, resgatar é tirar.
+  const caixinha = s => /\b(aplicacao|resgate)\b.*\b(rdb|caixinha)\b/.test(norm(s));
+  const linha = (dt, c, tipo, desc, cartao) => !dt || !c ? null : !cartao && caixinha(tipo + ' ' + desc) ? { dt, v: -c, t: 's', d: c < 0 ? 'Guardado na caixinha' : 'Tirado da caixinha', k: '' } : { dt, v: Math.abs(c), t: (cartao ? c < 0 : c > 0) ? 'e' : 'g', d: nome(desc || tipo) || 'Sem descrição', k: tipoDe(norm(tipo + ' ' + desc), cartao) };
 
   function ofx(s) {
     return s.split(/<STMTTRN>/i).slice(1).map(b => {
@@ -64,11 +66,10 @@ const extrato = (() => {
 
   const parecido = (a, b) => { a = chave(a); b = chave(b); return Math.min(a.length, b.length) >= 4 && (a.includes(b) || b.includes(a)); };
 
-  /** Transferência entre contas da própria pessoa não é gasto nem entrada. */
-  function minhas(linhas, eu) {
-    const n = chave(eu || '');
-    return n.length < 8 ? linhas : linhas.map(l => { const d = chave(l.d); return d.length >= 8 && (d.includes(n) || n.startsWith(d)) ? { ...l, k: 'i' } : l; });
-  }
+  const mesmaPessoa = (d, n) => { d = chave(d); n = chave(n || ''); return n.length >= 8 && d.length >= 8 && (d.includes(n) || n.startsWith(d)); };
+  /** Transferência entre contas da própria pessoa não é gasto nem entrada. Para quem guarda junto (cx), a partir de um valor, é dinheiro guardado. */
+  const minhas = (linhas, eu, cx) => linhas.map(l => mesmaPessoa(l.d, eu) ? { ...l, k: 'i' }
+    : cx?.min > 0 && l.t === 'g' && l.v >= cx.min && mesmaPessoa(l.d, cx.nome) ? { ...l, t: 's', d: 'Caixinha com ' + l.d.split(' ')[0] } : l);
 
   /** Cada lançamento já guardado anula no máximo uma linha, então duas compras iguais no mesmo dia continuam sendo duas. */
   function planeja({ linhas, guardados, fixos, vistos, vale, raiz, categoria, regras }) {

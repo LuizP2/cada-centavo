@@ -95,7 +95,7 @@ dialog::backdrop{background:#0009}dialog label{display:block;font-weight:600;mar
 <p class="est" id="x-er" role="alert"></p>
 <div class="ac"><button type="button" class="fecha">Cancelar</button><button class="go">Salvar</button></div>
 <div class="ac" id="x-ac"><button type="button" class="lk" id="x-fim">Encerrar após este mês</button><button type="button" class="lk" id="x-x">Excluir de todos os meses</button></div></form></dialog>
-<dialog id="dc" aria-labelledby="dct"><h2 id="dct">Meta e limites do mês</h2><form id="fc"><label>Quanto quero guardar por mês (R$)<input id="c-meta" inputmode="decimal"></label><label>Seu nome completo, como aparece no banco<input id="c-eu" autocomplete="name"></label><p class="dim">Ao importar extrato, transferências para você mesmo não contam como gasto nem entrada.</p><p class="dim" style="margin-top:16px">Limite de gasto por categoria. Deixe vazio para não ter limite.</p><div id="lims"></div><div class="ac"><button type="button" class="fecha">Cancelar</button><button class="go">Salvar</button></div></form></dialog>
+<dialog id="dc" aria-labelledby="dct"><h2 id="dct">Meta e limites do mês</h2><form id="fc"><label>Quanto quero guardar por mês (R$)<input id="c-meta" inputmode="decimal"></label><label>Seu nome completo, como aparece no banco<input id="c-eu" autocomplete="name"></label><p class="dim">Ao importar extrato, transferências para você mesmo não contam como gasto nem entrada.</p><label>Quem guarda dinheiro com você (opcional)<input id="c-cx" autocomplete="off"></label><label>Contar como guardado o que mandar para essa pessoa a partir de (R$)<input id="c-cm" inputmode="decimal"></label><p class="dim" style="margin-top:16px">Limite de gasto por categoria. Deixe vazio para não ter limite.</p><div id="lims"></div><div class="ac"><button type="button" class="fecha">Cancelar</button><button class="go">Salvar</button></div></form></dialog>
 <dialog id="di" aria-labelledby="dit"><h2 id="dit">Conferir importação</h2><form id="fi"><div id="i-r"></div><div class="ac"><button type="button" class="fecha">Cancelar</button><button class="go">Importar</button></div></form></dialog>
 <div id="toast" role="status" hidden><span></span><button class="lk" id="rep" hidden>Repetir todo mês</button><button class="lk">Desfazer</button></div>
 <script>
@@ -360,15 +360,15 @@ $('fx').onsubmit=async e=>{
 $('x-fim').onclick=async()=>{const o=fxEdit.o,a=agora();try{const r=fcol().doc(o.id);await(o.ini>a?r.delete():r.set(corpoF({...o,fim:a})));$('dx').close();toast(o.d+' não entra mais a partir do mês que vem',()=>r.set(corpoF(o)))}catch{$('x-er').textContent='Não consegui encerrar. Tente de novo.'}};
 $('x-x').onclick=async()=>{const l=fixos.filter(f=>raiz(f)===raiz(fxEdit.o));try{await Promise.all(l.map(f=>fcol().doc(f.id).delete()));$('dx').close();toast('Excluída de todos os meses: '+l[0].d,()=>Promise.all(l.map(f=>fcol().doc(f.id).set(corpoF(f)))))}catch{$('x-er').textContent='Não consegui excluir. Tente de novo.'}};
 document.querySelectorAll('.fecha').forEach(b=>b.onclick=()=>b.closest('dialog').close());
-async function salvaCfg(){const c={eu:cfg.eu||'',meta:cfg.meta||0,lim:cfg.lim||{},regras:cfg.regras||{}};if(cfgTem)await cdoc().update(c);else{await cdoc().set(c);cfgTem=true}}
+async function salvaCfg(){const c={eu:cfg.eu||'',cx:cfg.cx||{nome:'',min:0},meta:cfg.meta||0,lim:cfg.lim||{},regras:cfg.regras||{}};if(cfgTem)await cdoc().update(c);else{await cdoc().set(c);cfgTem=true}}
 const gast=CATS.filter(c=>c[1]==='g');
 $('lims').innerHTML=gast.map((c,i)=>`<label>${esc(c[0])}<input id="l-${i}" inputmode="decimal"></label>`).join('');
-$('cfg').onclick=()=>{if(!cfgOk){aviso('Ainda carregando suas metas. Tente em alguns segundos.');return}$('c-meta').value=cru(cfg.meta);$('c-eu').value=cfg.eu||'';gast.forEach((c,i)=>$('l-'+i).value=cru(cfg.lim?.[c[0]]));$('dc').showModal()};
+$('cfg').onclick=()=>{if(!cfgOk){aviso('Ainda carregando suas metas. Tente em alguns segundos.');return}$('c-meta').value=cru(cfg.meta);$('c-eu').value=cfg.eu||'';$('c-cx').value=cfg.cx?.nome||'';$('c-cm').value=cru(cfg.cx?.min);gast.forEach((c,i)=>$('l-'+i).value=cru(cfg.lim?.[c[0]]));$('dc').showModal()};
 $('fc').onsubmit=async e=>{
-  e.preventDefault();const campos=[$('c-meta'),...gast.map((_,i)=>$('l-'+i))];
+  e.preventDefault();const campos=[$('c-meta'),$('c-cm'),...gast.map((_,i)=>$('l-'+i))];
   for(const c of campos){c.setCustomValidity('');if(c.value.trim()&&!(cents(c.value)>=0)){c.setCustomValidity('Use um valor como 300 ou 300,50.');c.reportValidity();c.oninput=()=>c.setCustomValidity('');return}}
   const val=c=>c.value.trim()?cents(c.value):0,velho=cfg;
-  cfg={...cfg,eu:$('c-eu').value.trim(),meta:val(campos[0]),lim:Object.fromEntries(gast.map((c,i)=>[c[0],val(campos[i+1])]))};
+  cfg={...cfg,eu:$('c-eu').value.trim(),cx:{nome:$('c-cx').value.trim(),min:val(campos[1])},meta:val(campos[0]),lim:Object.fromEntries(gast.map((c,i)=>[c[0],val(campos[i+2])]))};
   try{await salvaCfg();$('dc').close();desenha()}catch{cfg=velho;$('dc').close();aviso('Não consegui salvar as metas. Tente de novo.')}
 };
 const anda=n=>{const[y,m]=ym.split('-').map(Number);abre(iso(new Date(y,m-1+n,1)).slice(0,7))};
@@ -387,7 +387,7 @@ async function importa(textos){
   const lidas=textos.flatMap(extrato.ler);
   if(!lidas.length){diz('Não reconheci este arquivo. Baixe o extrato no banco em OFX ou CSV (PDF não funciona).');return}
   const c=await cdoc().get();
-  fixos=linhasDe(await fcol().get());const conf=c.exists?c.data():{},regras=conf.regras||{},linhas=extrato.minhas(lidas,conf.eu);
+  fixos=linhasDe(await fcol().get());const conf=c.exists?c.data():{},regras=conf.regras||{},linhas=extrato.minhas(lidas,conf.eu,conf.cx);
   const faz=fatura=>{
     const vistos=armazem.vistos(),guardados=armazem.lancamentos(),p=extrato.planeja({linhas:linhas.filter(l=>!l.k||fatura&&l.k==='f'),guardados,fixos,vistos,vale,raiz,categoria,regras});
     return{...p,rec:extrato.recorrentes([...guardados,...p.novos],fixos,vistos,agora())}};
@@ -398,7 +398,7 @@ async function importa(textos){
 }
 function conferir(){
   const{p,fora}=plano,ms=[...new Set(p.novos.map(x=>x.dt.slice(0,7)))].sort();
-  $('i-l').innerHTML=(ms.length?ms.map(m=>{const l=p.novos.filter(x=>x.dt.startsWith(m)),r=resumo(l);return`<p style="margin-top:8px"><b>${nomeM(m)}</b><br><span class="dim">${l.length} lançamento${l.length>1?'s':''}, entrou ${R(r.e)}, saiu ${R(r.g)}</span></p>`}).join(''):'<p>Nenhum lançamento novo.</p>')
+  $('i-l').innerHTML=(ms.length?ms.map(m=>{const l=p.novos.filter(x=>x.dt.startsWith(m)),r=resumo(l);return`<p style="margin-top:8px"><b>${nomeM(m)}</b><br><span class="dim">${l.length} lançamento${l.length>1?'s':''}, entrou ${R(r.e)}, saiu ${R(r.g)}${r.s?', guardou '+R(r.s):''}</span></p>`}).join(''):'<p>Nenhum lançamento novo.</p>')
     +`<p class="dim" style="margin-top:12px">${p.repetidos?p.repetidos+' já estavam aqui. ':''}${fora?fora+' de fora, por serem aplicação, resgate, transferência entre contas suas ou pagamento do cartão.':''}</p>`
     +(p.rec.length?'<p style="margin-top:16px"><b>Parecem contas fixas.</b> As marcadas passam a entrar sozinhas todo mês.</p>'+p.rec.map((f,i)=>`<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-r="${i}" checked style="width:auto">${esc(f.d)}, ${f.t==='e'?'+ ':''}${R(f.v)}, dia ${f.dia}</label>`).join(''):'');
 }

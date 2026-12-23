@@ -11,6 +11,7 @@ test('conta e cartão do Nubank', () => {
   assert.deepEqual(v(ex.ler('Data,Valor,Identificador,Descrição\n01/11/2026,-30.50,a1,Transferência enviada pelo Pix - JOAO SILVA - •••.1 - BANCO\n02/11/2026,-1200.00,a2,Compra no débito - PADARIA')), [['2026-11-01', 'g', 3050, 'JOAO SILVA', ''], ['2026-11-02', 'g', 120000, 'PADARIA', '']]);
   assert.deepEqual(v(ex.ler('date,title,amount\n2026-11-05,"Uber, viagem",23.40\n2026-11-06,Pagamento recebido,-500.00')), [['2026-11-05', 'g', 2340, 'Uber, viagem', ''], ['2026-11-06', 'e', 50000, 'Pagamento recebido', 'i']]);
 });
+test('Pix via Open Banking mostra o nome da pessoa', () => assert.deepEqual(v(ex.ler('Data,Valor,Identificador,Descrição\n18/11/2026,63.00,a,Transferência recebida pelo Pix via Open Banking - ANA LIMA - •••.1 - BANCO INTER (0077) Agência: 1')), [['2026-11-18', 'e', 6300, 'ANA LIMA', '']]));
 test('fatura do Inter', () => assert.deepEqual(v(ex.ler('"Data","Lançamento","Categoria","Tipo","Valor"\n"05/11/2026","NETFLIX.COM   SAO PAULO  BRA","LAZER","Compra à vista","R$ 1.045,90"')), [['2026-11-05', 'g', 104590, 'NETFLIX.COM', '']]));
 test('OFX e lixo', () => {
   assert.deepEqual(v(ex.ler('<OFX><STMTTRN><DTPOSTED>20261105120000[-3:BRT]<TRNAMT>-48.90<MEMO>IFOOD</STMTTRN><STMTTRN><DTPOSTED>20260906</DTPOSTED><TRNAMT>200.00</TRNAMT><NAME>Pix Joao</NAME></STMTTRN>')), [['2026-11-05', 'g', 4890, 'IFOOD', ''], ['2026-09-06', 'e', 20000, 'Pix Joao', '']]);
@@ -32,6 +33,11 @@ test('transferência para a própria pessoa fica de fora', () => {
   const ls = ex.ler('Data;Descrição;Valor\n05/11/2026;Ana Maria De Souza;-50,00\n05/11/2026;Ana Maria;9,00\n05/11/2026;Ana;-1,00\n05/11/2026;Jose De Souza;-2,00');
   assert.deepEqual(ex.minhas(ls, 'Ana Maria de Souza').map(l => l.k), ['i', 'i', '', '']);
   assert.deepEqual(ex.minhas(ls, '').map(l => l.k), ['', '', '', '']);
+});
+test('caixinha do Nubank e de quem guarda junto', () => {
+  const ls = ex.ler('Data,Valor,Identificador,Descrição\n18/11/2026,-500.15,a,Aplicação RDB\n19/11/2026,88.00,b,Resgate RDB\n19/11/2026,-88.00,c,Transferência enviada pelo Pix - Bia Lima Rocha - •••.1 - NU\n20/11/2026,-1200.00,d,Transferência enviada pelo Pix - Bia Lima Rocha - •••.1 - NU');
+  assert.deepEqual(v(ex.minhas(ls, '', { nome: 'BIA LIMA ROCHA', min: 100000 })), [
+    ['2026-11-18', 's', 50015, 'Guardado na caixinha', ''], ['2026-11-19', 's', -8800, 'Tirado da caixinha', ''], ['2026-11-19', 'g', 8800, 'Bia Lima Rocha', ''], ['2026-11-20', 's', 120000, 'Caixinha com Bia', '']]);
 });
 test('conta fixa paga substitui a prevista', () => {
   const [n] = planeja({ linhas: ex.ler('Data;Descrição;Valor\n12/11/2026;NETFLIX.COM;-44,90'), fixos: [{ id: 'q1', d: 'Netflix', v: 3990, t: 'g', c: 'Assinaturas', dia: 10, ini: '2026-01' }] }).novos;
