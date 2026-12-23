@@ -101,10 +101,10 @@ const extrato = (() => {
     return { novos, chaves, repetidos: todas.length - novos.length };
   }
 
-  /** Uma vez por mês nos 3 últimos meses, com valor e dia parecidos. */
+  /** Uma vez por mês nos 3 últimos meses, com valor e dia parecidos. O que veio na fatura fica de fora: voltaria na próxima e contaria em dobro. */
   function recorrentes(docs, fixos, vistos, mesAtual) {
     const g = {};
-    for (const x of docs) if (!x.fx && !x.pula && (x.t === 'g' || x.t === 'e') && chave(x.d).length >= 3) (g[x.t + '|' + chave(x.d)] ||= []).push(x);
+    for (const x of docs) if (!x.fx && !x.pula && !/\bfatura\b/i.test(x.d) && (x.t === 'g' || x.t === 'e') && chave(x.d).length >= 3) (g[x.t + '|' + chave(x.d)] ||= []).push(x);
     const vao = a => Math.max(...a) - Math.min(...a), out = [];
     for (const [k, l] of Object.entries(g)) {
       l.sort((a, b) => a.dt.localeCompare(b.dt));

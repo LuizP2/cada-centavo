@@ -34,6 +34,11 @@ test('transferência para a própria pessoa fica de fora', () => {
   assert.deepEqual(ex.minhas(ls, 'Ana Maria de Souza').map(l => l.k), ['i', 'i', '', '']);
   assert.deepEqual(ex.minhas(ls, '').map(l => l.k), ['', '', '', '']);
 });
+test('compra que veio na fatura não vira conta fixa', () => {
+  const g = d => ['2026-09-29', '2026-10-30', '2026-11-27'].map(dt => ({ d, v: 11000, t: 'g', c: 'Assinaturas', dt }));
+  assert.equal(ex.recorrentes(g('Plano (fatura)'), [], new Set(), '2026-12').length, 0);
+  assert.equal(ex.recorrentes(g('Plano'), [], new Set(), '2026-12').length, 1);
+});
 test('contando a fatura, o Pix no crédito não conta duas vezes', () => {
   const l = (t, v, d, k) => ({ dt: '2026-11-12', t, v, d, k });
   assert.deepEqual(ex.comFatura([l('e', 500, 'Pix No Crédito', 'i'), l('g', 500, 'Loja', ''), l('g', 500, 'Padaria', ''), l('g', 9000, 'Pagamento Fatura', 'f')]).map(x => x.d), ['Padaria', 'Pagamento Fatura']);
