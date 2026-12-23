@@ -1,0 +1,11 @@
+{
+  "name": "Cada centavo",
+  "short_name": "Cada centavo",
+  "lang": "pt-BR",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f7c731",
+  "theme_color": "#f7c731",
+  "icons": [{ "src": "icone-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }]
+}

@@ -1,0 +1,67 @@
+// Guarda tudo no próprio navegador (localStorage). Nada é enviado para servidor nenhum.
+const armazem = (() => {
+  const CHAVE = 'cada-centavo:v1';
+  const ouvintes = new Set();
+  const ler = () => JSON.parse(localStorage.getItem(CHAVE) || '{}');
+  const gravar = dados => { localStorage.setItem(CHAVE, JSON.stringify(dados)); avisar(); };
+  const avisar = () => ouvintes.forEach(f => f());
+  const copia = x => JSON.parse(JSON.stringify(x));
+  const objeto = x => x && typeof x === 'object' && !Array.isArray(x);
+  const mescla = (a, b) => { for (const k in b) a[k] = objeto(a[k]) && objeto(b[k]) ? mescla(a[k], b[k]) : b[k]; return a; };
+  const novoId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+  const metadata = { fromCache: false };
+  const foto = (caminho, d) => ({ id: caminho.split('/').pop(), exists: caminho in d, data: () => d[caminho] && copia(d[caminho]), metadata });
+  const escuta = (ver, f) => { const g = () => f(ver()); ouvintes.add(g); setTimeout(g); return () => ouvintes.delete(g); };
+
+  function doc(caminho) {
+    const ver = () => foto(caminho, ler());
+    return {
+      id: caminho.split('/').pop(),
+      get: async () => ver(),
+      set: async dados => { const d = ler(); d[caminho] = copia(dados); gravar(d); },
+      update: async dados => { const d = ler(); d[caminho] = mescla(d[caminho] || {}, copia(dados)); gravar(d); },
+      delete: async () => { const d = ler(); delete d[caminho]; gravar(d); },
+      onSnapshot: f => escuta(ver, f)
+    };
+  }
+  function collection(base) {
+    const ver = () => { const d = ler(); return { docs: Object.keys(d).filter(k => k.startsWith(base + '/')).map(k => foto(k, d)), metadata }; };
+    return { doc: id => doc(base + '/' + (id || novoId())), get: async () => ver(), onSnapshot: f => escuta(ver, f) };
+  }
+  async function salvarArquivo({ filename, data }) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(data); a.download = filename;
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  }
+  // Confere o formato do backup antes de trocar os dados: o arquivo pode vir de qualquer lugar.
+  function restaurar(texto) {
+    const b = JSON.parse(texto);
+    if (b?.app !== 'cada-centavo' || !objeto(b.dados)) throw new Error('formato');
+    const inteiro = n => Number.isSafeInteger(n) && n >= 0, mes = s => /^\d{4}-(0[1-9]|1[0-2])$/.test(s);
+    for (const [k, v] of Object.entries(b.dados)) {
+      if (!objeto(v)) throw new Error('formato');
+      if (k === 'data/users/local/config') continue;
+      const p = k.match(/^data\/users\/local\/lists\/(fixos|m-\d{4}-\d{2})\/[\w-]+$/);
+      if (!p || typeof v.d !== 'string' || typeof v.c !== 'string' || !['g', 'e', 's'].includes(v.t) || !inteiro(v.v)) throw new Error('formato');
+      if (p[1] === 'fixos' ? !(mes(v.ini) && inteiro(v.dia) && (v.fim == null || mes(v.fim)) && [v.n, v.p, v.a].every(x => x == null || inteiro(x))) : !/^\d{4}-\d{2}-\d{2}$/.test(v.dt)) throw new Error('formato');
+    }
+    gravar(b.dados);
+  }
+  const backup = () => salvarArquivo({
+    filename: 'cada-centavo-backup-' + new Date().toLocaleDateString('sv') + '.json',
+    data: new Blob([JSON.stringify({ app: 'cada-centavo', versao: 1, dados: ler() })], { type: 'application/json' })
+  });
+  addEventListener('storage', e => { if (e.key === CHAVE) avisar(); });
+
+  return {
+    backup, restaurar,
+    async use(nome) {
+      if (nome === 'user') return { id: async () => 'local' };
+      if (nome === 'downloads') return { save: salvarArquivo };
+      try { localStorage.setItem('cc-teste', '1'); localStorage.removeItem('cc-teste'); } catch { return null; }
+      navigator.storage?.persist?.().catch(() => {});
+      return { doc, collection };
+    }
+  };
+})();
