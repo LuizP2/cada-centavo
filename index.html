@@ -389,10 +389,12 @@ async function importa(textos){
   const c=await cdoc().get();
   fixos=linhasDe(await fcol().get());const conf=c.exists?c.data():{},regras=conf.regras||{},linhas=extrato.minhas(lidas,conf.eu,conf.cx);
   const faz=fatura=>{
-    const vistos=armazem.vistos(),guardados=armazem.lancamentos(),p=extrato.planeja({linhas:linhas.filter(l=>!l.k||fatura&&l.k==='f'),guardados,fixos,vistos,vale,raiz,categoria,regras});
+    const vistos=armazem.vistos(),guardados=armazem.lancamentos(),p=extrato.planeja({linhas:fatura?extrato.comFatura(linhas):linhas.filter(l=>!l.k),guardados,fixos,vistos,vale,raiz,categoria,regras});
     return{...p,rec:extrato.recorrentes([...guardados,...p.novos],fixos,vistos,agora())}};
-  plano={faz,p:faz(false),fat:linhas.filter(l=>l.k==='f').length,fora:linhas.filter(l=>l.k==='i').length};
-  $('i-r').innerHTML=(plano.fat?`<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="i-f" style="width:auto">Contar ${plano.fat} pagamento${plano.fat>1?'s':''} de fatura como gasto. Marque só se não for importar a fatura do cartão.</label>`:'')+'<div id="i-l"></div>';
+  // Quem já conta a fatura como gasto continua contando.
+  const conta=armazem.lancamentos().some(x=>x.t==='g'&&/\bfatura\b/i.test(x.d));
+  plano={faz,p:faz(conta),fat:linhas.filter(l=>l.k==='f').length,fora:linhas.filter(l=>l.k==='i').length};
+  $('i-r').innerHTML=(plano.fat?`<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="i-f"${conta?' checked':''} style="width:auto">Contar ${plano.fat} pagamento${plano.fat>1?'s':''} de fatura como gasto. Marque só se não for importar a fatura do cartão.</label>`:'')+'<div id="i-l"></div>';
   if(plano.fat)$('i-f').onchange=()=>{plano.p=faz($('i-f').checked);conferir()};
   conferir();$('di').showModal();
 }

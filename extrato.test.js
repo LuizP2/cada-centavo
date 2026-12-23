@@ -34,6 +34,10 @@ test('transferência para a própria pessoa fica de fora', () => {
   assert.deepEqual(ex.minhas(ls, 'Ana Maria de Souza').map(l => l.k), ['i', 'i', '', '']);
   assert.deepEqual(ex.minhas(ls, '').map(l => l.k), ['', '', '', '']);
 });
+test('contando a fatura, o Pix no crédito não conta duas vezes', () => {
+  const l = (t, v, d, k) => ({ dt: '2026-11-12', t, v, d, k });
+  assert.deepEqual(ex.comFatura([l('e', 500, 'Pix No Crédito', 'i'), l('g', 500, 'Loja', ''), l('g', 500, 'Padaria', ''), l('g', 9000, 'Pagamento Fatura', 'f')]).map(x => x.d), ['Padaria', 'Pagamento Fatura']);
+});
 test('caixinha do Nubank e de quem guarda junto', () => {
   const ls = ex.ler('Data,Valor,Identificador,Descrição\n18/11/2026,-500.15,a,Aplicação RDB\n19/11/2026,88.00,b,Resgate RDB\n19/11/2026,-88.00,c,Transferência enviada pelo Pix - Bia Lima Rocha - •••.1 - NU\n20/11/2026,-1200.00,d,Transferência enviada pelo Pix - Bia Lima Rocha - •••.1 - NU');
   assert.deepEqual(v(ex.minhas(ls, '', { nome: 'BIA LIMA ROCHA', min: 100000 })), [

@@ -71,6 +71,17 @@ const extrato = (() => {
   const minhas = (linhas, eu, cx) => linhas.map(l => mesmaPessoa(l.d, eu) ? { ...l, k: 'i' }
     : cx?.min > 0 && l.t === 'g' && l.v >= cx.min && mesmaPessoa(l.d, cx.nome) ? { ...l, t: 's', d: 'Caixinha com ' + l.d.split(' ')[0] } : l);
 
+  /** Pix no crédito aparece como dinheiro que entra e sai da conta, e volta dentro da fatura. Contando a fatura, a saída sobraria em dobro. */
+  function comFatura(linhas) {
+    const pix = linhas.filter(l => l.k === 'i' && l.t === 'e' && /pix no credito/.test(norm(l.d)));
+    return linhas.filter(l => {
+      if (l.k) return l.k === 'f';
+      const i = l.t === 'g' ? pix.findIndex(p => p.dt === l.dt && p.v === l.v) : -1;
+      if (i >= 0) pix.splice(i, 1);
+      return i < 0;
+    });
+  }
+
   /** Cada lançamento já guardado anula no máximo uma linha, então duas compras iguais no mesmo dia continuam sendo duas. */
   function planeja({ linhas, guardados, fixos, vistos, vale, raiz, categoria, regras }) {
     const conta = {}, livres = guardados.map(x => ({ x, usado: false })), chaves = [], temFx = new Set(guardados.filter(x => String(x.id).startsWith('fx-')).map(x => x.dt.slice(0, 7) + x.id));
@@ -107,5 +118,5 @@ const extrato = (() => {
     }
     return out.sort((a, b) => b.v - a.v);
   }
-  return { texto, ler, minhas, planeja, recorrentes };
+  return { texto, ler, minhas, comFatura, planeja, recorrentes };
 })();
