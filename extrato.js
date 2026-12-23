@@ -92,13 +92,16 @@ const extrato = (() => {
     };
     for (const i of todas) if (vistos.has(i.k)) { casa(i.l) || casa(i.l, true); i.novo = false; }
     for (const folga of [false, true]) for (const i of todas) if (i.novo && casa(i.l, folga)) i.novo = false;
-    const novos = todas.filter(i => i.novo).map(({ l }) => {
-      const m = l.dt.slice(0, 7), dia = +l.dt.slice(8);
-      const f = fixos.find(f => vale(f, m) && f.t === l.t && !temFx.has(m + 'fx-' + raiz(f)) && (parecido(f.d, l.d) && l.v >= f.v / 2 && l.v <= f.v * 2 || l.v === f.v && Math.abs(dia - f.dia) <= 5));
-      if (f) temFx.add(m + 'fx-' + raiz(f));
-      return { d: f ? f.d : l.d, v: l.v, t: l.t, c: f ? f.c : categoria(l.d, l.t, regras)[0], dt: l.dt, o: 'x', ...(f ? { id: 'fx-' + raiz(f), fx: raiz(f) } : {}) };
+    const novos = todas.filter(i => i.novo).flatMap(({ l }) => {
+      const m = l.dt.slice(0, 7), dia = +l.dt.slice(8), livre = f => vale(f, m) && f.t === l.t && !temFx.has(m + 'fx-' + raiz(f));
+      const fixa = (f, v) => { temFx.add(m + 'fx-' + raiz(f)); return { d: f.d, v, t: l.t, c: f.c, dt: l.dt, o: 'x', id: 'fx-' + raiz(f), fx: raiz(f) }; };
+      // Duas contas fixas do mesmo lugar pagas de uma vez: a menor fica com o valor previsto, a maior com o resto.
+      const par = fixos.filter(f => livre(f) && parecido(f.d, l.d)).sort((a, b) => a.v - b.v);
+      if (par.length === 2 && Math.abs(par[0].v + par[1].v - l.v) <= l.v * .1) return [fixa(par[0], par[0].v), fixa(par[1], l.v - par[0].v)];
+      const f = fixos.find(f => livre(f) && (parecido(f.d, l.d) && l.v >= f.v / 2 && l.v <= f.v * 2 || l.v === f.v && Math.abs(dia - f.dia) <= 5));
+      return [f ? fixa(f, l.v) : { d: l.d, v: l.v, t: l.t, c: categoria(l.d, l.t, regras)[0], dt: l.dt, o: 'x' }];
     });
-    return { novos, chaves, repetidos: todas.length - novos.length };
+    return { novos, chaves, repetidos: todas.filter(i => !i.novo).length };
   }
 
   /** Uma vez por mês nos 3 últimos meses, com valor e dia parecidos. O que veio na fatura fica de fora: voltaria na próxima e contaria em dobro. */

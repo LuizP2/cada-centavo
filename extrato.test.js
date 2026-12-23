@@ -39,6 +39,13 @@ test('compra que veio na fatura não vira conta fixa', () => {
   assert.equal(ex.recorrentes(g('Plano (fatura)'), [], new Set(), '2026-12').length, 0);
   assert.equal(ex.recorrentes(g('Plano'), [], new Set(), '2026-12').length, 1);
 });
+test('duas contas fixas do mesmo lugar, pagas separadas ou juntas', () => {
+  const fx = (id, d, v) => ({ id, d, v, t: 'g', c: 'Casa e contas', dia: 10, ini: '2027-06' }), fixos = [fx('a', 'Predio 2', 70000), fx('b', 'Predio 2 (2/3)', 190000)];
+  const p = vs => ex.planeja({ linhas: vs.map(v => ({ dt: '2027-06-10', t: 'g', v, d: 'PREDIO 2 EMP SPE', k: '' })), guardados: [], fixos, vistos: new Set(), vale: () => true, raiz: f => f.id, categoria: () => ['Outros gastos'], regras: {} });
+  assert.deepEqual(p([70000, 192000]).novos.map(x => [x.fx, x.v]), [['a', 70000], ['b', 192000]]);
+  assert.deepEqual(p([262000]).novos.map(x => [x.fx, x.v]), [['a', 70000], ['b', 192000]]);
+  assert.equal(p([262000]).repetidos, 0);
+});
 test('contando a fatura, o Pix no crédito não conta duas vezes', () => {
   const l = (t, v, d, k) => ({ dt: '2026-11-12', t, v, d, k });
   assert.deepEqual(ex.comFatura([l('e', 500, 'Pix No Crédito', 'i'), l('g', 500, 'Loja', ''), l('g', 500, 'Padaria', ''), l('g', 9000, 'Pagamento Fatura', 'f')]).map(x => x.d), ['Padaria', 'Pagamento Fatura']);

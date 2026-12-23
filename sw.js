@@ -1,6 +1,6 @@
 // Deixa o app abrir sem internet: usa a rede quando dá e a última cópia quando não dá.
 importScripts('extrato.js');
-const CACHE = 'cada-centavo-v9';
+const CACHE = 'cada-centavo-v10';
 const ARQUIVOS = ['./', 'index.html', 'armazenamento.js', 'extrato.js', 'sync.js', 'manifest.webmanifest', 'icone-180.png', 'icone-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARQUIVOS))); self.skipWaiting(); });
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('cada-centavo-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
