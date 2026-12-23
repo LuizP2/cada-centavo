@@ -9,6 +9,7 @@
 <link rel="icon" href="icone-180.png">
 <script src="armazenamento.js"></script>
 <script src="extrato.js"></script>
+<script src="sync.js"></script>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;600;800&display=swap">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#14120b);--ink:light-dark(#1a1508,#f6efd9);--dim:light-dark(#665e4a,#b5ab8f);--line:light-dark(#e2dcc9,#373222);--band:light-dark(#f7c731,#3a2f06);--bandink:light-dark(#1a1508,#fff0bd);--field:light-dark(#fff,#1d190c);--red:light-dark(#b81f36,#ff8b98);--btn:light-dark(#1a1508,#f7c731);--btnink:light-dark(#fff,#1a1508)}
@@ -71,7 +72,7 @@ main{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:44px}
 <section class="w" id="fixas"><div class="hd"><h2>Contas fixas e parcelas</h2><button class="lk" id="novo">Adicionar</button></div><p id="fxt" class="dim"></p><div id="fxl"></div></section>
 <section class="w" id="ano"><div class="hd"><h2 id="anot"></h2><button class="lk" id="csv" hidden>Baixar CSV</button></div><p class="dim">Barra de cima: o que entrou. Barra de baixo: o que gastou. À direita, a sobra. Meses futuros mostram só o que já está programado.</p><div id="meses"></div>
 <div class="hd" style="margin-top:32px;flex-wrap:wrap"><p class="dim" style="flex:1 1 260px">Traga o extrato do banco (OFX ou CSV). Cada lançamento entra no mês da própria data e o que já estava aqui não duplica.</p><button class="lk" id="imp">Importar extrato</button></div><p class="est" id="impm" role="status"></p><input type="file" id="ext" multiple hidden>
-<div class="hd" style="margin-top:32px;flex-wrap:wrap"><p class="dim" style="flex:1 1 260px">Seus dados ficam só neste aparelho. Faça um backup de vez em quando.</p><span><button class="lk" id="bk">Fazer backup</button><button class="lk" id="rst">Restaurar</button></span></div><p class="est" id="bkm" role="status"></p><input type="file" id="arq" accept=".json,.txt,application/json,text/plain" hidden></section>
+<div class="hd" style="margin-top:32px;flex-wrap:wrap"><p class="dim" style="flex:1 1 260px"><span id="drt">Seus dados ficam só neste aparelho. Faça um backup de vez em quando.</span></p><span><button class="lk" id="dr">Conectar ao Drive</button><button class="lk" id="bk">Fazer backup</button><button class="lk" id="rst">Restaurar</button></span></div><p class="est" id="bkm" role="status"></p><input type="file" id="arq" accept=".json,.txt,application/json,text/plain" hidden></section>
 <style>
 dialog{border:0;border-radius:14px;background:var(--bg);color:var(--ink);width:min(440px,calc(100vw - 24px));padding:20px;max-height:88vh;overflow:auto}
 .duo{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}[hidden]{display:none!important}
@@ -416,6 +417,13 @@ async function recebido(){
   const{arquivos,texto}=await r.json();await c.delete('recebido');
   if(arquivos.length)await importa(arquivos);else if(texto){$('msg').value=texto;previa()}
 }
+let drive;
+const verDrive=s=>{const l=drive?.ligado()??!!s;$('dr').textContent=l?'Desconectar do Drive':'Conectar ao Drive';
+  $('drt').textContent=!l?'Seus dados ficam só neste aparelho. Faça um backup de vez em quando.':s==='ok'?'Sincronizado com o Google Drive às '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+'.':s==='chave'?'O Drive recusou o código de conexão. Desconecte e conecte de novo.':s?'Não consegui falar com o Drive. Seus dados estão salvos aqui e tento de novo sozinho.':'Sincronizando com o Google Drive…'};
+$('dr').onclick=()=>{
+  if(drive.ligado()){if(confirm('Parar de sincronizar com o Drive? Os dados continuam neste aparelho e no Drive.')){drive.desliga();verDrive()}return}
+  const c=prompt('Cole o código de conexão do seu script do Drive:');if(c&&!drive.liga(c))aviso('Esse código de conexão não é válido.');else verDrive();
+};
 $('bk').onclick=()=>armazem.backup();
 $('rst').onclick=()=>$('arq').click();
 $('arq').onchange=async()=>{
@@ -431,7 +439,7 @@ if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWo
   db=b;uid=id;dl=w;$('csv').hidden=!w;$('env').disabled=false;aviso('');
   cdoc().onSnapshot(s=>{if(s.exists){cfg={meta:0,lim:{},regras:{},...s.data()};cfgTem=true}if(!s.metadata.fromCache)cfgOk=true;desenha();if($('msg').value)previa()},()=>{});
   fcol().onSnapshot(s=>{fixos=linhasDe(s);desenha()},()=>aviso('Não consegui carregar as contas fixas. Recarregue a página.'));
-  abre(ym);
+  abre(ym);drive=sync.inicia(armazem,verDrive);verDrive();
   recebido().catch(()=>aviso('Não consegui ler o que foi compartilhado. Tente de novo.'));
 })();
 }

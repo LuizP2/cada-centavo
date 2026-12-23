@@ -1,9 +1,14 @@
-// Guarda tudo no próprio navegador (localStorage). Nada é enviado para servidor nenhum.
+// Guarda tudo no próprio navegador (localStorage). O envio opcional ao Drive fica em sync.js.
 const armazem = (() => {
-  const CHAVE = 'cada-centavo:v1', VISTOS = 'cada-centavo:vistos';
+  const CHAVE = 'cada-centavo:v1', VISTOS = 'cada-centavo:vistos', TEMPOS = 'cada-centavo:tempos';
   const ouvintes = new Set();
   const ler = () => JSON.parse(localStorage.getItem(CHAVE) || '{}');
-  const gravar = dados => { localStorage.setItem(CHAVE, JSON.stringify(dados)); avisar(); };
+  const tempos = () => JSON.parse(localStorage.getItem(TEMPOS) || '{}');
+  const carimba = ks => { const t = tempos(), n = Date.now(); for (const k of ks) t[k] = n; localStorage.setItem(TEMPOS, JSON.stringify(t)); };
+  const gravar = dados => {
+    const antes = ler(), mudou = Object.keys({ ...antes, ...dados }).filter(k => JSON.stringify(antes[k]) !== JSON.stringify(dados[k]));
+    localStorage.setItem(CHAVE, JSON.stringify(dados)); carimba(mudou); avisar();
+  };
   const avisar = () => ouvintes.forEach(f => f());
   const copia = x => JSON.parse(JSON.stringify(x));
   const objeto = x => x && typeof x === 'object' && !Array.isArray(x);
@@ -47,7 +52,7 @@ const armazem = (() => {
       if (p[1] === 'fixos' ? !(mes(v.ini) && inteiro(v.dia) && (v.fim == null || mes(v.fim)) && [v.n, v.p, v.a].every(x => x == null || inteiro(x))) : !/^\d{4}-\d{2}-\d{2}$/.test(v.dt)) throw new Error('formato');
     }
     gravar(b.dados);
-    localStorage.removeItem(VISTOS);
+    localStorage.removeItem(VISTOS); carimba(['vistos']);
   }
   // No celular abre o menu Compartilhar (Google Drive etc.). O Chrome não compartilha .json, por isso .txt.
   async function backup() {
@@ -68,7 +73,15 @@ const armazem = (() => {
     lancamentos: () => Object.entries(ler()).filter(([k]) => k.includes('/lists/m-')).map(([k, v]) => ({ ...v, id: k.split('/').pop() })),
     // Linhas de extrato já tratadas: o que foi excluído não volta na próxima importação.
     vistos: () => new Set(JSON.parse(localStorage.getItem(VISTOS) || '[]')),
-    guardaVistos: s => localStorage.setItem(VISTOS, JSON.stringify([...s])),
+    guardaVistos: s => { localStorage.setItem(VISTOS, JSON.stringify([...s])); carimba(['vistos']); },
+    // Para a sincronização: tudo o que há aqui e quando cada registro mudou.
+    ouve: f => ouvintes.add(f),
+    estado: () => { const v = localStorage.getItem(VISTOS); return { dados: { ...ler(), ...(v ? { vistos: JSON.parse(v) } : {}) }, tempos: tempos() }; },
+    aplica: ({ dados: { vistos, ...d }, tempos: t }) => {
+      localStorage.setItem(CHAVE, JSON.stringify(d));
+      if (vistos) localStorage.setItem(VISTOS, JSON.stringify(vistos)); else localStorage.removeItem(VISTOS);
+      localStorage.setItem(TEMPOS, JSON.stringify(t)); avisar();
+    },
     async use(nome) {
       if (nome === 'user') return { id: async () => 'local' };
       if (nome === 'downloads') return { save: salvarArquivo };
