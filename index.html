@@ -418,7 +418,7 @@ async function recebido(){
   if(arquivos.length)await importa(arquivos);else if(texto){$('msg').value=texto;previa()}
 }
 let drive;
-const verDrive=s=>{const l=drive?.ligado()??!!s;$('dr').textContent=l?'Desconectar do Drive':'Conectar ao Drive';
+const verDrive=s=>{if(s==='ok'){ano={[ym]:docs};puxaAno()}const l=drive?.ligado()??!!s;$('dr').textContent=l?'Desconectar do Drive':'Conectar ao Drive';
   $('drt').textContent=!l?'Seus dados ficam só neste aparelho. Faça um backup de vez em quando.':s==='ok'?'Sincronizado com o Google Drive às '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+'.':s==='chave'?'O Drive recusou o código de conexão. Desconecte e conecte de novo.':s?'Não consegui falar com o Drive. Seus dados estão salvos aqui e tento de novo sozinho.':'Sincronizando com o Google Drive…'};
 $('dr').onclick=()=>{
   if(drive.ligado()){if(confirm('Parar de sincronizar com o Drive? Os dados continuam neste aparelho e no Drive.')){drive.desliga();verDrive()}return}
