@@ -51,6 +51,8 @@ const sync = (() => {
     armazem.ouve(() => { if (!aplicando) agenda(); });
     document.addEventListener('visibilitychange', roda);
     addEventListener('online', roda);
+    // Com o app aberto, traz sozinho o que mudou em outro aparelho.
+    setInterval(() => { if (!document.hidden) roda(); }, 60000);
     roda();
     return {
       ligado: () => !!ler(),
